@@ -1,3 +1,4 @@
+const { spawn } = require("child_process");
 const vscode = require("vscode");
 const { LanguageClient, State, TransportKind } = require("vscode-languageclient/node");
 const { resolveStc } = require("./stcPath");
@@ -14,7 +15,14 @@ async function activate(context) {
     () => (client && client.state === State.Running ? client : undefined),
     outputChannel,
   );
-  context.subscriptions.push(outputChannel, conditionFeatures);
+  context.subscriptions.push(
+    outputChannel,
+    conditionFeatures,
+    vscode.languages.registerDocumentFormattingEditProvider(
+      { language: "storyteller-dialog" },
+      new StorytellerFormatProvider(outputChannel),
+    ),
+  );
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((event) => {
@@ -91,6 +99,93 @@ function reportError(message) {
     if (selection === action) {
       vscode.commands.executeCommand("workbench.action.openSettings", "storyteller.stcPath");
     }
+  });
+}
+
+class StorytellerFormatProvider {
+  constructor(output) {
+    this.output = output;
+  }
+
+  async provideDocumentFormattingEdits(document, _options, token) {
+    const text = document.getText();
+    let executable;
+    try {
+      executable = resolveStc();
+    } catch (error) {
+      this.report(error.message ?? String(error));
+      return undefined;
+    }
+    let formatted;
+    try {
+      formatted = await runFormatter(executable, text, token);
+    } catch (error) {
+      if (token && token.isCancellationRequested) {
+        return undefined;
+      }
+      this.report(`format failed: ${error.message ?? error}`);
+      return undefined;
+    }
+    if (formatted === text) {
+      return [];
+    }
+    const range = new vscode.Range(document.positionAt(0), document.positionAt(text.length));
+    return [vscode.TextEdit.replace(range, formatted)];
+  }
+
+  report(message) {
+    this.output.appendLine(message);
+    vscode.window.showErrorMessage(`Storyteller: ${message}`);
+  }
+}
+
+function runFormatter(executable, text, token) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, ["fmt", "-"], { stdio: ["pipe", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    const cancellation = token
+      ? token.onCancellationRequested(() => {
+          child.kill();
+        })
+      : undefined;
+    child.on("error", (error) => {
+      cancellation?.dispose();
+      reject(error);
+    });
+    let stdinFailed = false;
+    child.stdin.on("error", () => {
+      stdinFailed = true;
+    });
+    child.on("close", (code) => {
+      cancellation?.dispose();
+      if (token?.isCancellationRequested) {
+        reject(new Error("formatting cancelled"));
+        return;
+      }
+      if (stdinFailed) {
+        reject(new Error(stderr.trim() || "failed to send the document to stc"));
+        return;
+      }
+      if (code !== 0) {
+        reject(new Error(stderr.trim() || `stc exited with code ${code}`));
+        return;
+      }
+      if (stdout === "" && text.trim() !== "") {
+        reject(new Error("stc returned empty output"));
+        return;
+      }
+      resolve(stdout);
+    });
+    child.stdin.end(text);
   });
 }
 

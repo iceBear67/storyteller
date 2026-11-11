@@ -9,6 +9,7 @@ Language support for Storyteller dialog scripts.
 - Diagnostics for script syntax, dialog references, flow commands and state keys.
 - Go to definition for `goto` and `expect` dialog references.
 - Rename for dialog names in dividers and dialog references.
+- Document formatting through `stc fmt -`.
 - JavaScript completion, hover and diagnostics inside condition expressions.
 
 Condition expressions use the built-in TypeScript and JavaScript language service. The extension builds a virtual JavaScript document with `// @ts-check` and JSDoc type annotations, so expressions are parsed as JavaScript and TypeScript-only syntax is reported as an error. State keys are collected from every `update [global] <key> <value>` and `delete [global] <key>` command in the pack and provided to the expression as typed identifiers. Values are typed as `boolean`, `number` or `string`; integer and decimal values both use `number`. A key updated with conflicting kinds, or only deleted, is typed as `any`. Global keys are available as properties of `global`.

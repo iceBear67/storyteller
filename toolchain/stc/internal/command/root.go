@@ -9,6 +9,6 @@ func NewRoot() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newLSPCommand(), newLintCommand(), newBuildCommand())
+	root.AddCommand(newLSPCommand(), newLintCommand(), newBuildCommand(), newFormatCommand())
 	return root
 }

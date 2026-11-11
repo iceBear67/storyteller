@@ -1,6 +1,6 @@
 # stc
 
-Storyteller 的开发工具，提供对话脚本的语言服务器、工作区检查与打包命令。语言服务器通过标准输入输出与编辑器通信，功能包括语义高亮、语法检查、错误报告、转到定义与重命名。
+Storyteller 的开发工具，提供对话脚本的语言服务器、工作区检查、格式化与打包命令。语言服务器通过标准输入输出与编辑器通信，功能包括语义高亮、语法检查、错误报告、转到定义与重命名；VS Code 扩展另外通过 `stc fmt` 提供文档格式化。
 
 ## 构建
 
@@ -84,6 +84,23 @@ go build -o stc .
 
 `stc build --watch` 在首次构建后继续运行，监视工作区的 `pack.mcmeta`、`stc.json`、`.stc/overrides.json`、`assets/` 与数据包目录，文件变化停止 200 毫秒后重新构建。未传 `--world` 且配置了 `build.watch.outputWorldDir` 时，首次构建与后续重建都会部署到该存档目录；没有这个键时生成压缩包。命令行显式传入的 `--world` 始终优先。
 
+## 格式化
+
+`stc fmt [path]` 格式化一个文件，或者递归格式化目录下的全部 `.txt` 脚本。路径指向包含 `pack.mcmeta` 的工作区时，使用 `pack.dataDirectory` 指定的数据包目录；其他目录直接遍历。省略路径时使用当前目录。被修改的文件输出 `formatted <路径>`，没有修改的文件不输出。
+
+`stc fmt -` 从标准输入读取脚本文本，把格式化结果写到标准输出，不读写文件。VS Code 扩展使用这种方式格式化当前文档，未保存的修改同样会被格式化。
+
+格式化保留正文与命令的原始内容，只调整空白：
+
+- 人物名称后的 `:` 前不留空格，后面保留一个空格。
+- 条件右括号后保留一个空格。
+- 每个分界线之前保留一个空行；紧邻分界线的注释与分界线归入同一段。
+- 对白行与命令动作行之间保留一个空行；紧邻命令动作的注释随命令一起移动。
+- 注释行的 `#` 后保留一个空格；行尾注释与代码之间保留一个空格。
+- 去掉行首与行尾空白，换行统一为 LF，文件末尾保留一个换行。
+
+脚本存在语法错误时照常格式化其他部分，不会因为无法完整解析而中止。
+
 ## 编辑器接入
 
 服务器不限制客户端发出的语言标识，只要编辑器把对话脚本交给这个服务器即可。推荐为数据包目录下 `<命名空间>/dialog/` 中的 `.txt` 文件注册一个独立语言标识。
@@ -108,7 +125,7 @@ vim.lsp.enable("storyteller_dialog")
 
 JetBrains 编辑器可以通过 LSP4IJ 添加语言服务器，命令填写可执行文件的绝对路径，文件关联使用 `data/*/dialog/**/*.txt` 这样的通配模式。
 
-VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录的 `.vscode` 已经配置好启动方式，打开仓库根目录后按 F5，新窗口会打开 `testpack/`。扩展通过 `storyteller.stcPath` 设置或 `PATH` 查找 `stc`。扩展按标准目录布局注册 `data/*/dialog/*.txt`；`pack.dataDirectory` 指向其他目录时，需要在编辑器里手动把这些文件关联到 `storyteller-dialog` 语言。条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务提供。扩展把条件放进带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文件，TypeScript 专属的断言与类型标注会作为语法错误报告；状态键来自 `storyteller.stateSymbols` 命令读取的项目里 `update` 命令。
+VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录的 `.vscode` 已经配置好启动方式，打开仓库根目录后按 F5，新窗口会打开 `testpack/`。扩展通过 `storyteller.stcPath` 设置或 `PATH` 查找 `stc`，文档格式化通过同一个可执行文件的 `stc fmt -` 完成。扩展按标准目录布局注册 `data/*/dialog/*.txt`；`pack.dataDirectory` 指向其他目录时，需要在编辑器里手动把这些文件关联到 `storyteller-dialog` 语言。条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务提供。扩展把条件放进带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文件，TypeScript 专属的断言与类型标注会作为语法错误报告；状态键来自 `storyteller.stateSymbols` 命令读取的项目里 `update` 命令。
 
 ## 高亮
 
