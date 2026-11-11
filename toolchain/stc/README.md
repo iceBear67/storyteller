@@ -9,15 +9,18 @@ cd toolchain/stc
 go build -o stc .
 ```
 
-产物是单个可执行文件。执行 `stc lsp` 启动语言服务器，通过标准输入输出通信，不需要配置文件。
+产物是单个可执行文件。执行 `stc lsp` 启动语言服务器，通过标准输入输出通信。语言服务器从文档所在目录向上查找 `stc.json` 确定工作区；找不到时按标准目录布局推断数据包目录。
 
 ## 工作区结构
 
-`stc` 以目录作为工作区，根目录下放置 `pack.mcmeta`，与它平行的是资源包目录 `assets/` 和数据包目录 `data/`：
+`stc` 以目录作为工作区，根目录下放置 `pack.mcmeta`；`stc.json` 与 `.stc/overrides.json` 可选；与它们平行的是资源包目录 `assets/` 和数据包目录 `data/`。数据包目录可以用配置改到其他位置。
 
 ```
 <工作区>/
 ├── pack.mcmeta
+├── stc.json
+├── .stc/
+│   └── overrides.json
 ├── assets/
 │   └── <命名空间>/
 └── data/
@@ -44,27 +47,46 @@ go build -o stc .
 
 构建时，`pack.resourcepack` 与 `pack.datapack` 会各自与 `pack.description` 合并，写入生成的 `pack.mcmeta`。元数据的具体字段由 Minecraft 版本决定，`stc` 不解释这些字段。
 
-`assets/` 按标准资源包结构组织，`data/` 按标准数据包结构组织。命令接受一个可选的工作区路径，省略时使用当前目录。
+`assets/` 按标准资源包结构组织，数据包目录按标准数据包结构组织。命令接受一个可选的工作区路径，省略时使用当前目录。
 
-`stc lint [workspace]` 检查工作区中 `data/<命名空间>/dialog/` 下的全部 `.txt` 脚本，按 `文件:行:列: 级别: 消息` 输出诊断，存在错误时以非零状态退出。跨文件引用按脚本 ID 解析：目标脚本在工作区内但对话不存在时报错，目标脚本不在工作区内时输出警告。
+## 配置
+
+`stc.json` 存放工作区共享配置，`.stc/overrides.json` 存放只在本机生效的覆盖。两个文件都可省略。读取时先解析 `stc.json`，再用 `overrides.json` 的同名键覆盖。`.stc/` 只存放本机配置，不应纳入版本控制。
+
+配置使用带点号的扁平键名，不嵌套对象。已知键的值必须是字符串，`null`、数字、布尔值、数组与对象都会报错；路径为空或 JSON 无效同样让命令直接失败；未知键忽略。相对路径按工作区根目录解析，绝对路径保持不变。
+
+| 键 | 缺省值 | 作用 |
+| --- | --- | --- |
+| `pack.dataDirectory` | `data` | 数据包源目录，`lint`、`build` 与语言服务器共用。不能等于工作区根目录，也不能位于 `build/` 下。 |
+| `build.watch.outputWorldDir` | 空 | `stc build --watch` 未传 `--world` 时使用的存档目录。只在 `--watch` 下生效。 |
+
+存档目录因机器而异，`build.watch.outputWorldDir` 通常写在 `.stc/overrides.json` 中：
+
+```json
+{
+  "build.watch.outputWorldDir": "../run/saves/New World"
+}
+```
+
+`stc lint [workspace]` 检查数据包目录下 `<命名空间>/dialog/` 中的全部 `.txt` 脚本，按 `文件:行:列: 级别: 消息` 输出诊断，存在错误时以非零状态退出。跨文件引用按脚本 ID 解析：目标脚本在工作区内但对话不存在时报错，目标脚本不在工作区内时输出警告。
 
 `stc build [workspace]` 在工作区下创建 `build/` 目录，生成两个压缩包：
 
 - `build/assets.zip`：资源包，根目录包含 `assets/` 的内容与生成的 `pack.mcmeta`，元数据取自 `pack.resourcepack`。
-- `build/data.zip`：数据包，根目录包含 `data/` 的内容与生成的 `pack.mcmeta`，元数据取自 `pack.datapack`。
+- `build/data.zip`：数据包，根目录包含数据包目录的内容，放在 `data/` 下，并附带生成的 `pack.mcmeta`，元数据取自 `pack.datapack`。
 
-`stc build --minecraft <Minecraft 根目录> --world <世界名称> [workspace]` 把两个包以目录形式部署到游戏目录，此时不生成压缩包：
+`stc build --world <存档目录> [workspace]` 把两个包以目录形式部署到游戏目录，此时不生成压缩包。存档目录是 `<Minecraft 根目录>/saves/<世界名称>`，Minecraft 根目录由它的位置反推，父目录名称必须是 `saves`：
 
 - `<Minecraft 根目录>/resourcepacks/<工作区目录名>/`：资源包。
-- `<Minecraft 根目录>/saves/<世界名称>/datapacks/<工作区目录名>/`：数据包。
+- `<存档目录>/datapacks/<工作区目录名>/`：数据包。
 
-部署会替换目标目录中的 `pack.mcmeta` 与对应的 `assets/` 或 `data/` 目录，保留目录里的其他文件。
+`--world` 的相对路径按运行命令时的工作目录解析。部署会替换目标目录中的 `pack.mcmeta` 与对应的 `assets/` 或 `data/` 目录，保留目录里的其他文件。
 
-`stc build ... --watch` 在首次构建后继续运行，监视工作区的 `pack.mcmeta`、`assets/` 与 `data/`，文件变化停止 200 毫秒后重新构建。
+`stc build --watch` 在首次构建后继续运行，监视工作区的 `pack.mcmeta`、`stc.json`、`.stc/overrides.json`、`assets/` 与数据包目录，文件变化停止 200 毫秒后重新构建。未传 `--world` 且配置了 `build.watch.outputWorldDir` 时，首次构建与后续重建都会部署到该存档目录；没有这个键时生成压缩包。命令行显式传入的 `--world` 始终优先。
 
 ## 编辑器接入
 
-服务器不限制客户端发出的语言标识，只要编辑器把对话脚本交给这个服务器即可。推荐为 `data/<命名空间>/dialog/` 目录下的 `.txt` 文件注册一个独立语言标识。
+服务器不限制客户端发出的语言标识，只要编辑器把对话脚本交给这个服务器即可。推荐为数据包目录下 `<命名空间>/dialog/` 中的 `.txt` 文件注册一个独立语言标识。
 
 Neovim 0.11 及以上版本的配置示例：
 
@@ -78,7 +100,7 @@ vim.filetype.add({
 vim.lsp.config("storyteller_dialog", {
   cmd = { "/path/to/stc", "lsp" },
   filetypes = { "storyteller-dialog" },
-  root_markers = { "gradle.properties" },
+  root_markers = { "stc.json" },
 })
 
 vim.lsp.enable("storyteller_dialog")
@@ -86,7 +108,7 @@ vim.lsp.enable("storyteller_dialog")
 
 JetBrains 编辑器可以通过 LSP4IJ 添加语言服务器，命令填写可执行文件的绝对路径，文件关联使用 `data/*/dialog/**/*.txt` 这样的通配模式。
 
-VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录的 `.vscode` 已经配置好启动方式，打开仓库根目录后按 F5，新窗口会打开 `testpack/`。扩展通过 `storyteller.stcPath` 设置或 `PATH` 查找 `stc`。条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务提供。扩展把条件放进带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文件，TypeScript 专属的断言与类型标注会作为语法错误报告；状态键来自 `storyteller.stateSymbols` 命令读取的项目里 `update` 命令。
+VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录的 `.vscode` 已经配置好启动方式，打开仓库根目录后按 F5，新窗口会打开 `testpack/`。扩展通过 `storyteller.stcPath` 设置或 `PATH` 查找 `stc`。扩展按标准目录布局注册 `data/*/dialog/*.txt`；`pack.dataDirectory` 指向其他目录时，需要在编辑器里手动把这些文件关联到 `storyteller-dialog` 语言。条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务提供。扩展把条件放进带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文件，TypeScript 专属的断言与类型标注会作为语法错误报告；状态键来自 `storyteller.stateSymbols` 命令读取的项目里 `update` 命令。
 
 ## 高亮
 
@@ -110,7 +132,7 @@ VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录
 
 ## 跳转
 
-在 `goto` 与 `expect` 的对话引用上使用转到定义，会跳转到目标脚本的分界线。引用脚本本身时跳到对应文件开头。目标脚本从当前文件所在 `data/` 目录的各命名空间中查找，同一脚本 ID 出现在多个命名空间时返回全部位置。
+在 `goto` 与 `expect` 的对话引用上使用转到定义，会跳转到目标脚本的分界线。引用脚本本身时跳到对应文件开头。目标脚本从工作区数据包目录的各命名空间中查找，同一脚本 ID 出现在多个命名空间时返回全部位置。语言服务器从文档所在目录向上查找 `stc.json` 确定工作区；找不到时按 `data/<命名空间>/dialog` 推断数据包目录。
 
 ## 重命名
 
@@ -118,7 +140,7 @@ VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录
 
 ## 状态键查询
 
-VS Code 扩展通过 `workspace/executeCommand` 调用 `storyteller.stateSymbols`，参数是当前脚本的 URI。服务器从该脚本所在的 `data` 目录遍历全部命名空间，收集所有 `update [global] 键名 值` 与 `delete [global] 键名` 的目标，按脚本出现顺序合并后返回：
+VS Code 扩展通过 `workspace/executeCommand` 调用 `storyteller.stateSymbols`，参数是当前脚本的 URI。服务器从该脚本所在工作区的数据包目录遍历全部命名空间，收集所有 `update [global] 键名 值` 与 `delete [global] 键名` 的目标，按脚本出现顺序合并后返回：
 
 ```json
 {

@@ -15,8 +15,9 @@ type Pack struct {
 }
 
 type Workspace struct {
-	Root string
-	Pack Pack
+	Root   string
+	Pack   Pack
+	Config Config
 }
 
 type packFile struct {
@@ -48,5 +49,9 @@ func Open(dir string) (*Workspace, error) {
 	if len(file.Pack.Datapack) == 0 {
 		return nil, errors.New("pack.mcmeta: pack.datapack is required")
 	}
-	return &Workspace{Root: dir, Pack: file.Pack}, nil
+	config, err := LoadConfig(dir)
+	if err != nil {
+		return nil, err
+	}
+	return &Workspace{Root: dir, Pack: file.Pack, Config: config}, nil
 }

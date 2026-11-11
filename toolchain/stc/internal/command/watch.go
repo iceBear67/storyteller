@@ -11,31 +11,39 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
+
+	"io.ib67.mods.storyteller/toolchain/internal/workspace"
 )
 
 func watchWorkspace(root string, rebuild func() error, errorOut io.Writer) error {
+	absoluteRoot, err := filepath.Abs(root)
+	if err != nil {
+		return err
+	}
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		return err
 	}
 	defer watcher.Close()
 
+	dataDir := ""
 	addWatches := func() error {
-		directories := []string{root}
-		for _, name := range []string{"assets", "data"} {
-			path := filepath.Join(root, name)
-			info, err := os.Stat(path)
+		current, err := workspace.LoadConfig(absoluteRoot)
+		if err != nil {
+			return err
+		}
+		dataDir = current.DataDirectory
+		for _, directory := range []string{absoluteRoot, filepath.Join(absoluteRoot, "assets"), dataDir} {
+			info, err := os.Stat(directory)
 			if err != nil {
 				if errors.Is(err, fs.ErrNotExist) {
 					continue
 				}
 				return err
 			}
-			if info.IsDir() {
-				directories = append(directories, path)
+			if !info.IsDir() {
+				continue
 			}
-		}
-		for _, directory := range directories {
 			if err := filepath.WalkDir(directory, func(path string, entry fs.DirEntry, walkErr error) error {
 				if walkErr != nil {
 					return walkErr
@@ -64,7 +72,7 @@ func watchWorkspace(root string, rebuild func() error, errorOut io.Writer) error
 			if !ok {
 				return nil
 			}
-			if !watchRelevant(event.Name, root) {
+			if !watchRelevant(event.Name, absoluteRoot, dataDir) {
 				continue
 			}
 			if err := addWatches(); err != nil {
@@ -90,14 +98,22 @@ func watchWorkspace(root string, rebuild func() error, errorOut io.Writer) error
 	}
 }
 
-func watchRelevant(name, root string) bool {
+func watchRelevant(name, root, dataDir string) bool {
 	cleaned := filepath.Clean(name)
-	if cleaned == filepath.Join(root, "pack.mcmeta") {
-		return true
+	for _, path := range []string{
+		filepath.Join(root, "pack.mcmeta"),
+		filepath.Join(root, "stc.json"),
+		filepath.Join(root, ".stc", "overrides.json"),
+	} {
+		if cleaned == path {
+			return true
+		}
 	}
-	for _, directory := range []string{"assets", "data"} {
-		base := filepath.Join(root, directory)
-		if cleaned == base || strings.HasPrefix(cleaned, base+string(filepath.Separator)) {
+	for _, directory := range []string{filepath.Join(root, "assets"), dataDir} {
+		if directory == "" {
+			continue
+		}
+		if cleaned == directory || strings.HasPrefix(cleaned, directory+string(filepath.Separator)) {
 			return true
 		}
 	}

@@ -91,9 +91,12 @@ func TestScriptIDFromURI(t *testing.T) {
 		{"untitled:Untitled-1", "", false},
 	}
 	for _, test := range tests {
-		got, found := scriptIDFromURI(test.uri)
-		if got != test.want || found != test.found {
-			t.Fatalf("%q: expected (%q, %v), got (%q, %v)", test.uri, test.want, test.found, got, found)
+		context, err := contextForURI(test.uri)
+		if err != nil {
+			t.Fatalf("%q: %v", test.uri, err)
+		}
+		if context.scriptID != test.want || context.hasScriptID != test.found {
+			t.Fatalf("%q: expected (%q, %v), got (%q, %v)", test.uri, test.want, test.found, context.scriptID, context.hasScriptID)
 		}
 	}
 }

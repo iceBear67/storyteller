@@ -3,7 +3,6 @@ package command
 import (
 	"archive/zip"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -17,14 +16,13 @@ import (
 )
 
 type buildOptions struct {
-	root          string
-	packName      string
-	minecraftRoot string
-	world         string
+	root     string
+	packName string
+	world    string
+	watch    bool
 }
 
 func newBuildCommand() *cobra.Command {
-	var minecraftRoot string
 	var world string
 	var watch bool
 	command := &cobra.Command{
@@ -32,15 +30,6 @@ func newBuildCommand() *cobra.Command {
 		Short: "Package a workspace into resource pack and data pack archives",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if minecraftRoot == "" && world != "" {
-				return errors.New("--world requires --minecraft")
-			}
-			if minecraftRoot != "" && world == "" {
-				return errors.New("--minecraft requires --world")
-			}
-			if world != "" && (world == "." || world == ".." || filepath.Base(world) != world) {
-				return fmt.Errorf("invalid world name: %s", world)
-			}
 			target := "."
 			if len(args) > 0 {
 				target = args[0]
@@ -58,10 +47,10 @@ func newBuildCommand() *cobra.Command {
 				return fmt.Errorf("cannot derive a pack name from %s", current.Root)
 			}
 			options := buildOptions{
-				root:          current.Root,
-				packName:      packName,
-				minecraftRoot: minecraftRoot,
-				world:         world,
+				root:     current.Root,
+				packName: packName,
+				world:    world,
+				watch:    watch,
 			}
 			build := func() error {
 				outputs, err := buildWorkspace(options)
@@ -87,8 +76,7 @@ func newBuildCommand() *cobra.Command {
 			return watchWorkspace(current.Root, build, cmd.ErrOrStderr())
 		},
 	}
-	command.Flags().StringVar(&minecraftRoot, "minecraft", "", "Deploy the packs into a Minecraft root directory")
-	command.Flags().StringVar(&world, "world", "", "World directory name under saves for deployment")
+	command.Flags().StringVar(&world, "world", "", "World directory to deploy the packs into")
 	command.Flags().BoolVar(&watch, "watch", false, "Rebuild when workspace files change")
 	return command
 }
@@ -98,13 +86,35 @@ func buildWorkspace(options buildOptions) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	worldDir := options.world
+	if worldDir == "" && options.watch {
+		worldDir = current.Config.BuildWatchOutputWorldDir
+	}
+	if worldDir != "" {
+		worldDir, err = filepath.Abs(worldDir)
+		if err != nil {
+			return nil, err
+		}
+		worldDir = filepath.Clean(worldDir)
+		info, err := os.Stat(worldDir)
+		if err != nil {
+			return nil, err
+		}
+		if !info.IsDir() {
+			return nil, fmt.Errorf("%s is not a directory", worldDir)
+		}
+		if filepath.Base(filepath.Dir(worldDir)) != "saves" {
+			return nil, fmt.Errorf("world directory must be inside a saves directory: %s", worldDir)
+		}
+	}
 	packs := []struct {
 		name     string
+		prefix   string
 		source   string
 		metadata map[string]json.RawMessage
 	}{
-		{"assets.zip", filepath.Join(current.Root, "assets"), current.Pack.Resourcepack},
-		{"data.zip", filepath.Join(current.Root, "data"), current.Pack.Datapack},
+		{"assets.zip", "assets", filepath.Join(current.Root, "assets"), current.Pack.Resourcepack},
+		{"data.zip", "data", current.Config.DataDirectory, current.Pack.Datapack},
 	}
 	for _, pack := range packs {
 		info, err := os.Stat(pack.source)
@@ -115,7 +125,7 @@ func buildWorkspace(options buildOptions) ([]string, error) {
 			return nil, fmt.Errorf("%s is not a directory", pack.source)
 		}
 	}
-	if options.minecraftRoot == "" {
+	if worldDir == "" {
 		buildDir := filepath.Join(current.Root, "build")
 		if err := os.MkdirAll(buildDir, 0o755); err != nil {
 			return nil, err
@@ -123,40 +133,36 @@ func buildWorkspace(options buildOptions) ([]string, error) {
 		outputs := make([]string, 0, len(packs))
 		for _, pack := range packs {
 			destination := filepath.Join(buildDir, pack.name)
-			if err := writeArchive(destination, pack.source, current.Pack.Description, pack.metadata); err != nil {
+			if err := writeArchive(destination, pack.source, pack.prefix, current.Pack.Description, pack.metadata); err != nil {
 				return nil, err
 			}
 			outputs = append(outputs, destination)
 		}
 		return outputs, nil
 	}
-	worldDir := filepath.Join(options.minecraftRoot, "saves", options.world)
-	info, err := os.Stat(worldDir)
-	if err != nil {
-		return nil, err
-	}
-	if !info.IsDir() {
-		return nil, fmt.Errorf("%s is not a directory", worldDir)
-	}
+	minecraftRoot := filepath.Dir(filepath.Dir(worldDir))
 	targets := []struct {
 		destination string
 		source      string
+		prefix      string
 		metadata    map[string]json.RawMessage
 	}{
 		{
-			filepath.Join(options.minecraftRoot, "resourcepacks", options.packName),
+			filepath.Join(minecraftRoot, "resourcepacks", options.packName),
 			filepath.Join(current.Root, "assets"),
+			"assets",
 			current.Pack.Resourcepack,
 		},
 		{
 			filepath.Join(worldDir, "datapacks", options.packName),
-			filepath.Join(current.Root, "data"),
+			current.Config.DataDirectory,
+			"data",
 			current.Pack.Datapack,
 		},
 	}
 	outputs := make([]string, 0, len(targets))
 	for _, target := range targets {
-		if err := writePackDirectory(target.destination, target.source, current.Pack.Description, target.metadata); err != nil {
+		if err := writePackDirectory(target.destination, target.source, target.prefix, current.Pack.Description, target.metadata); err != nil {
 			return nil, err
 		}
 		outputs = append(outputs, target.destination)
@@ -164,7 +170,7 @@ func buildWorkspace(options buildOptions) ([]string, error) {
 	return outputs, nil
 }
 
-func writeArchive(destination, source string, description json.RawMessage, metadata map[string]json.RawMessage) (err error) {
+func writeArchive(destination, source, prefix string, description json.RawMessage, metadata map[string]json.RawMessage) (err error) {
 	file, err := os.Create(destination)
 	if err != nil {
 		return err
@@ -190,7 +196,6 @@ func writeArchive(destination, source string, description json.RawMessage, metad
 	if _, err := metaWriter.Write(encoded); err != nil {
 		return err
 	}
-	prefix := filepath.Base(source)
 	err = filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -239,8 +244,7 @@ func writeArchive(destination, source string, description json.RawMessage, metad
 	return file.Close()
 }
 
-func writePackDirectory(destination, source string, description json.RawMessage, metadata map[string]json.RawMessage) error {
-	prefix := filepath.Base(source)
+func writePackDirectory(destination, source, prefix string, description json.RawMessage, metadata map[string]json.RawMessage) error {
 	if err := os.MkdirAll(destination, 0o755); err != nil {
 		return err
 	}

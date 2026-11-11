@@ -99,7 +99,7 @@ func TestBuildDeploysToMinecraftRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	output, err := runCommand(t, "build", "--minecraft", minecraft, "--world", "Test World", dir)
+	output, err := runCommand(t, "build", "--world", worldDir, dir)
 	if err != nil {
 		t.Fatalf("build failed: %v (%s)", err, output)
 	}
@@ -159,17 +159,184 @@ func TestBuildDeploysToMinecraftRoot(t *testing.T) {
 	}
 }
 
-func TestBuildRequiresWorldWithMinecraftRoot(t *testing.T) {
+func TestBuildRejectsInvalidWorldDirectory(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
 		"pack.mcmeta":                 validPackMetadata,
 		"assets/demo/lang/en_us.json": "{}\n",
 		"data/demo/dialog/start.txt":  "Hello\n",
 	})
-	if _, err := runCommand(t, "build", "--minecraft", t.TempDir(), dir); err == nil {
-		t.Fatal("expected build to fail without --world")
+	minecraft := t.TempDir()
+	outsideSaves := filepath.Join(minecraft, "worlds", "Test World")
+	if err := os.MkdirAll(outsideSaves, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := runCommand(t, "build", "--world", "Test World", dir); err == nil {
-		t.Fatal("expected build to fail without --minecraft")
+	if _, err := runCommand(t, "build", "--world", outsideSaves, dir); err == nil {
+		t.Fatal("expected build to fail for a world outside saves")
+	}
+	if _, err := runCommand(t, "build", "--world", filepath.Join(minecraft, "saves", "Missing"), dir); err == nil {
+		t.Fatal("expected build to fail for a missing world")
+	}
+}
+
+func TestBuildUsesConfiguredDataDirectory(t *testing.T) {
+	dir := createWorkspace(t, map[string]string{
+		"pack.mcmeta":                   validPackMetadata,
+		"assets/demo/lang/en_us.json":   "{}\n",
+		"scripts/demo/dialog/start.txt": "Hello\n",
+		"stc.json":                      `{"pack.dataDirectory":"scripts"}`,
+	})
+	output, err := runCommand(t, "build", dir)
+	if err != nil {
+		t.Fatalf("build failed: %v (%s)", err, output)
+	}
+	data := readArchive(t, filepath.Join(dir, "build", "data.zip"))
+	if got := data["data/demo/dialog/start.txt"]; got != "Hello\n" {
+		t.Fatalf("unexpected data content %q", got)
+	}
+	if _, exists := data["scripts/demo/dialog/start.txt"]; exists {
+		t.Fatal("data pack contains the source directory name")
+	}
+}
+
+func TestBuildDeployUsesConfiguredDataDirectory(t *testing.T) {
+	dir := createWorkspace(t, map[string]string{
+		"pack.mcmeta":                   validPackMetadata,
+		"assets/demo/lang/en_us.json":   "{}\n",
+		"scripts/demo/dialog/start.txt": "Hello\n",
+		"stc.json":                      `{"pack.dataDirectory":"scripts"}`,
+	})
+	minecraft := t.TempDir()
+	worldDir := filepath.Join(minecraft, "saves", "Test World")
+	if err := os.MkdirAll(worldDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	packName := filepath.Base(dir)
+	if _, err := runCommand(t, "build", "--world", worldDir, dir); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(filepath.Join(worldDir, "datapacks", packName, "data", "demo", "dialog", "start.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(content) != "Hello\n" {
+		t.Fatalf("unexpected data content %q", content)
+	}
+}
+
+func TestBuildWatchUsesConfiguredWorld(t *testing.T) {
+	dir := createWorkspace(t, map[string]string{
+		"pack.mcmeta":                 validPackMetadata,
+		"assets/demo/lang/en_us.json": "{}\n",
+		"data/demo/dialog/start.txt":  "Hello\n",
+		"stc.json":                    "{}",
+		".stc/overrides.json":         `{"build.watch.outputWorldDir":"play/saves/Test World"}`,
+	})
+	worldDir := filepath.Join(dir, "play", "saves", "Test World")
+	if err := os.MkdirAll(worldDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	packName := filepath.Base(dir)
+	outputs, err := buildWorkspace(buildOptions{root: dir, packName: packName, watch: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := []string{
+		filepath.Join(dir, "play", "resourcepacks", packName),
+		filepath.Join(worldDir, "datapacks", packName),
+	}
+	if len(outputs) != len(expected) || outputs[0] != expected[0] || outputs[1] != expected[1] {
+		t.Fatalf("unexpected outputs %v", outputs)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "build")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("watch deployment created the workspace build directory")
+	}
+}
+
+func TestBuildWithoutWatchIgnoresConfiguredWorld(t *testing.T) {
+	dir := createWorkspace(t, map[string]string{
+		"pack.mcmeta":                 validPackMetadata,
+		"assets/demo/lang/en_us.json": "{}\n",
+		"data/demo/dialog/start.txt":  "Hello\n",
+		"stc.json":                    "{}",
+		".stc/overrides.json":         `{"build.watch.outputWorldDir":"play/saves/Test World"}`,
+	})
+	worldDir := filepath.Join(dir, "play", "saves", "Test World")
+	if err := os.MkdirAll(worldDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outputs, err := buildWorkspace(buildOptions{root: dir, packName: filepath.Base(dir)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(outputs) != 2 || outputs[0] != filepath.Join(dir, "build", "assets.zip") || outputs[1] != filepath.Join(dir, "build", "data.zip") {
+		t.Fatalf("unexpected outputs %v", outputs)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "play", "resourcepacks")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("plain build deployed to the configured world")
+	}
+}
+
+func TestBuildWatchWithoutConfiguredWorldBuildsArchives(t *testing.T) {
+	dir := createWorkspace(t, map[string]string{
+		"pack.mcmeta":                 validPackMetadata,
+		"assets/demo/lang/en_us.json": "{}\n",
+		"data/demo/dialog/start.txt":  "Hello\n",
+		"stc.json":                    "{}",
+	})
+	outputs, err := buildWorkspace(buildOptions{root: dir, packName: filepath.Base(dir), watch: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(outputs) != 2 || outputs[0] != filepath.Join(dir, "build", "assets.zip") || outputs[1] != filepath.Join(dir, "build", "data.zip") {
+		t.Fatalf("unexpected outputs %v", outputs)
+	}
+}
+
+func TestBuildWatchReloadsWorldConfig(t *testing.T) {
+	dir := createWorkspace(t, map[string]string{
+		"pack.mcmeta":                 validPackMetadata,
+		"assets/demo/lang/en_us.json": "{}\n",
+		"data/demo/dialog/start.txt":  "Hello\n",
+		"stc.json":                    "{}",
+		".stc/overrides.json":         `{"build.watch.outputWorldDir":"first/saves/World A"}`,
+	})
+	first := filepath.Join(dir, "first", "saves", "World A")
+	second := filepath.Join(dir, "second", "saves", "World B")
+	for _, world := range []string{first, second} {
+		if err := os.MkdirAll(world, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	packName := filepath.Base(dir)
+	if _, err := buildWorkspace(buildOptions{root: dir, packName: packName, watch: true}); err != nil {
+		t.Fatal(err)
+	}
+	overrides := filepath.Join(dir, ".stc", "overrides.json")
+	if err := os.WriteFile(overrides, []byte(`{"build.watch.outputWorldDir":"second/saves/World B"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outputs, err := buildWorkspace(buildOptions{root: dir, packName: packName, watch: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := []string{
+		filepath.Join(dir, "second", "resourcepacks", packName),
+		filepath.Join(second, "datapacks", packName),
+	}
+	if len(outputs) != len(expected) || outputs[0] != expected[0] || outputs[1] != expected[1] {
+		t.Fatalf("unexpected outputs %v", outputs)
+	}
+}
+
+func TestBuildRejectsMalformedConfig(t *testing.T) {
+	dir := createWorkspace(t, map[string]string{
+		"pack.mcmeta":                 validPackMetadata,
+		"assets/demo/lang/en_us.json": "{}\n",
+		"data/demo/dialog/start.txt":  "Hello\n",
+		"stc.json":                    `{"pack.dataDirectory":5}`,
+	})
+	if _, err := runCommand(t, "build", dir); err == nil {
+		t.Fatal("expected build to fail for a malformed config")
 	}
 }
 

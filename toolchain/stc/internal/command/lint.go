@@ -30,7 +30,7 @@ func newLintCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			dataDir := filepath.Join(current.Root, "data")
+			dataDir := current.Config.DataDirectory
 			info, err := os.Stat(dataDir)
 			if err != nil {
 				return err

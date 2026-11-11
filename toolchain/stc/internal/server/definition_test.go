@@ -99,6 +99,40 @@ func TestDefinitionCrossScriptDialog(t *testing.T) {
 	}
 }
 
+func TestDefinitionWithConfiguredDataDirectory(t *testing.T) {
+	root := t.TempDir()
+	writeConfig(t, root, `{"pack.dataDirectory":"packdata"}`)
+	dialogDir := filepath.Join(root, "packdata", "test", "dialog")
+	if err := os.MkdirAll(dialogDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sourcePath := filepath.Join(dialogDir, "start.txt")
+	targetPath := filepath.Join(dialogDir, "other.txt")
+	if err := os.WriteFile(targetPath, []byte("--- branch\nAlice: hi\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := New()
+	handler := s.Handler()
+	send(t, handler, "initialize", `{"capabilities":{}}`)
+	sourceURI := fileURI(sourcePath)
+	openDocument(t, handler, sourceURI, "[goto other:branch]\n")
+
+	raw := definitionAt(t, handler, sourceURI, 0, 10)
+	locations, ok := raw.([]protocol.Location)
+	if !ok {
+		t.Fatalf("unexpected definition result %T", raw)
+	}
+	if len(locations) != 1 {
+		t.Fatalf("unexpected locations %+v", locations)
+	}
+	if string(locations[0].URI) != fileURI(targetPath) {
+		t.Fatalf("unexpected uri %q", locations[0].URI)
+	}
+	if locations[0].Range.Start.Line != 0 || locations[0].Range.Start.Character != 4 {
+		t.Fatalf("unexpected start %+v", locations[0].Range.Start)
+	}
+}
+
 func TestDefinitionScriptDefaultDialog(t *testing.T) {
 	sourcePath, targetPath := definitionWorkspace(t)
 	s := New()

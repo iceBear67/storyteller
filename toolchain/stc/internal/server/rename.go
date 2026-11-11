@@ -3,7 +3,6 @@ package server
 import (
 	"fmt"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,7 +23,10 @@ type renameTarget struct {
 }
 
 func (s *Server) prepareRename(_ *glsp.Context, params *protocol.PrepareRenameParams) (any, error) {
-	target, ok := s.renameTarget(params.TextDocument.URI, params.Position)
+	target, ok, err := s.renameTarget(params.TextDocument.URI, params.Position)
+	if err != nil {
+		return nil, err
+	}
 	if !ok {
 		return nil, nil
 	}
@@ -49,7 +51,10 @@ func (s *Server) prepareRename(_ *glsp.Context, params *protocol.PrepareRenamePa
 }
 
 func (s *Server) rename(_ *glsp.Context, params *protocol.RenameParams) (*protocol.WorkspaceEdit, error) {
-	target, ok := s.renameTarget(params.TextDocument.URI, params.Position)
+	target, ok, err := s.renameTarget(params.TextDocument.URI, params.Position)
+	if err != nil {
+		return nil, err
+	}
 	if !ok {
 		return nil, fmt.Errorf("cannot rename this symbol")
 	}
@@ -75,10 +80,14 @@ func (s *Server) rename(_ *glsp.Context, params *protocol.RenameParams) (*protoc
 	edits[target.definingURI] = append(edits[target.definingURI],
 		textEdit(lineIndex, target.definingScript.Lines[lineIndex].Text, divider.Name, newName))
 
-	dataDir, ok := dataDirFromURI(params.TextDocument.URI)
-	if !ok {
+	document, err := contextForURI(params.TextDocument.URI)
+	if err != nil {
+		return nil, err
+	}
+	if !document.hasDataDir {
 		return nil, fmt.Errorf("cannot find the data directory")
 	}
+	dataDir := document.dataDir
 	namespaces, err := os.ReadDir(dataDir)
 	if err != nil {
 		return nil, err
@@ -155,21 +164,21 @@ func textEdit(line int, text string, span dialog.Span, newText string) protocol.
 	}
 }
 
-func (s *Server) renameTarget(uri string, position protocol.Position) (*renameTarget, bool) {
+func (s *Server) renameTarget(uri string, position protocol.Position) (*renameTarget, bool, error) {
 	script := s.lookup(uri)
 	if script == nil {
-		return nil, false
+		return nil, false, nil
 	}
 	lineIndex := int(position.Line)
 	if lineIndex < 0 || lineIndex >= len(script.Lines) {
-		return nil, false
+		return nil, false, nil
 	}
 	line := script.Lines[lineIndex]
 	offset := byteOffsetAt(line.Text, int(position.Character))
 	if line.Divider != nil && offset >= line.Divider.Name.Start && offset <= line.Divider.Name.End {
 		index, exists := script.DialogNames[line.Divider.NameText]
 		if !exists || index != lineIndex {
-			return nil, false
+			return nil, false, nil
 		}
 		return &renameTarget{
 			scriptID:       script.ScriptID,
@@ -178,7 +187,7 @@ func (s *Server) renameTarget(uri string, position protocol.Position) (*renameTa
 			definingScript: script,
 			symbolLine:     lineIndex,
 			symbolSpan:     line.Divider.Name,
-		}, true
+		}, true, nil
 	}
 	var ref *dialog.DialogRef
 	for i := range script.DialogRefs {
@@ -193,7 +202,7 @@ func (s *Server) renameTarget(uri string, position protocol.Position) (*renameTa
 		break
 	}
 	if ref == nil {
-		return nil, false
+		return nil, false, nil
 	}
 	scriptPart, dialogPart, hasSeparator := strings.Cut(ref.Text, ":")
 	if !hasSeparator {
@@ -201,19 +210,19 @@ func (s *Server) renameTarget(uri string, position protocol.Position) (*renameTa
 		dialogPart = ref.Text
 	}
 	if dialogPart == "" {
-		return nil, false
+		return nil, false, nil
 	}
 	symbolStart := ref.Span.Start
 	if hasSeparator {
 		symbolStart += len(scriptPart) + 1
 	}
 	if offset < symbolStart {
-		return nil, false
+		return nil, false, nil
 	}
 	if !hasSeparator || scriptPart == "" || scriptPart == script.ScriptID {
 		index, exists := script.DialogNames[dialogPart]
 		if !exists || index < 0 {
-			return nil, false
+			return nil, false, nil
 		}
 		return &renameTarget{
 			scriptID:       script.ScriptID,
@@ -222,15 +231,18 @@ func (s *Server) renameTarget(uri string, position protocol.Position) (*renameTa
 			definingScript: script,
 			symbolLine:     lineIndex,
 			symbolSpan:     dialog.Span{Start: symbolStart, End: ref.Span.End},
-		}, true
+		}, true, nil
 	}
-	targetURI, targetScript, ok := s.findScript(uri, scriptPart)
+	targetURI, targetScript, ok, err := s.findScript(uri, scriptPart)
+	if err != nil {
+		return nil, false, err
+	}
 	if !ok {
-		return nil, false
+		return nil, false, nil
 	}
 	index, exists := targetScript.DialogNames[dialogPart]
 	if !exists || index < 0 {
-		return nil, false
+		return nil, false, nil
 	}
 	return &renameTarget{
 		scriptID:       scriptPart,
@@ -239,17 +251,21 @@ func (s *Server) renameTarget(uri string, position protocol.Position) (*renameTa
 		definingScript: targetScript,
 		symbolLine:     lineIndex,
 		symbolSpan:     dialog.Span{Start: symbolStart, End: ref.Span.End},
-	}, true
+	}, true, nil
 }
 
-func (s *Server) findScript(uri, scriptID string) (protocol.DocumentUri, *dialog.Script, bool) {
-	dataDir, ok := dataDirFromURI(uri)
-	if !ok {
-		return "", nil, false
+func (s *Server) findScript(uri, scriptID string) (protocol.DocumentUri, *dialog.Script, bool, error) {
+	document, err := contextForURI(uri)
+	if err != nil {
+		return "", nil, false, err
 	}
+	if !document.hasDataDir {
+		return "", nil, false, nil
+	}
+	dataDir := document.dataDir
 	namespaces, err := os.ReadDir(dataDir)
 	if err != nil {
-		return "", nil, false
+		return "", nil, false, nil
 	}
 	var foundURI protocol.DocumentUri
 	var foundScript *dialog.Script
@@ -278,17 +294,17 @@ func (s *Server) findScript(uri, scriptID string) (protocol.DocumentUri, *dialog
 		count++
 	}
 	if count != 1 {
-		return "", nil, false
+		return "", nil, false, nil
 	}
-	return foundURI, foundScript, true
+	return foundURI, foundScript, true, nil
 }
 
 func sameFile(uri, path string) bool {
-	parsed, err := url.Parse(uri)
-	if err != nil || parsed.Scheme != "file" {
+	parsed, ok := pathFromURI(uri)
+	if !ok {
 		return false
 	}
-	return filepath.Clean(parsed.Path) == filepath.Clean(path)
+	return filepath.Clean(parsed) == filepath.Clean(path)
 }
 
 func scriptIDForPath(dialogDir, path string) string {

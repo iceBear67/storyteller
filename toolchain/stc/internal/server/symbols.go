@@ -41,10 +41,14 @@ func (s *Server) executeCommand(_ *glsp.Context, params *protocol.ExecuteCommand
 }
 
 func (s *Server) collectStateSymbols(uri string) (stateSymbolsResult, error) {
-	dataDir, ok := dataDirFromURI(uri)
-	if !ok {
+	context, err := contextForURI(uri)
+	if err != nil {
+		return stateSymbolsResult{}, err
+	}
+	if !context.hasDataDir {
 		return stateSymbolsResult{}, fmt.Errorf("document is not inside a dialog directory")
 	}
+	dataDir := context.dataDir
 	namespaces, err := os.ReadDir(dataDir)
 	if err != nil {
 		return stateSymbolsResult{}, err

@@ -1,9 +1,6 @@
 package server
 
 import (
-	"net/url"
-	"path/filepath"
-	"strings"
 	"sync"
 
 	"github.com/tliron/glsp"
@@ -80,7 +77,9 @@ func (s *Server) initialize(_ *glsp.Context, _ *protocol.InitializeParams) (any,
 }
 
 func (s *Server) didOpen(ctx *glsp.Context, params *protocol.DidOpenTextDocumentParams) error {
-	s.store(params.TextDocument.URI, params.TextDocument.Text)
+	if err := s.store(params.TextDocument.URI, params.TextDocument.Text); err != nil {
+		return err
+	}
 	s.publishDiagnostics(ctx, params.TextDocument.URI)
 	return nil
 }
@@ -94,10 +93,16 @@ func (s *Server) didChange(ctx *glsp.Context, params *protocol.DidChangeTextDocu
 		return nil
 	}
 	text := applyChanges(current.text, params.ContentChanges)
-	scriptID, hasScriptID := scriptIDFromURI(uri)
-	if !hasScriptID {
-		scriptID = ""
+	s.mu.Unlock()
+	context, err := contextForURI(uri)
+	if err != nil {
+		return err
 	}
+	scriptID := ""
+	if context.hasScriptID {
+		scriptID = context.scriptID
+	}
+	s.mu.Lock()
 	s.documents[uri] = &document{text: text, parsed: dialog.Analyze(text, scriptID)}
 	s.mu.Unlock()
 	s.publishDiagnostics(ctx, uri)
@@ -127,15 +132,20 @@ func (s *Server) semanticTokensRange(_ *glsp.Context, params *protocol.SemanticT
 	return &protocol.SemanticTokens{Data: encodeTokens(parsed, &params.Range)}, nil
 }
 
-func (s *Server) store(uri, text string) {
-	scriptID, hasScriptID := scriptIDFromURI(uri)
-	if !hasScriptID {
-		scriptID = ""
+func (s *Server) store(uri, text string) error {
+	context, err := contextForURI(uri)
+	if err != nil {
+		return err
+	}
+	scriptID := ""
+	if context.hasScriptID {
+		scriptID = context.scriptID
 	}
 	parsed := dialog.Analyze(text, scriptID)
 	s.mu.Lock()
 	s.documents[uri] = &document{text: text, parsed: parsed}
 	s.mu.Unlock()
+	return nil
 }
 
 func (s *Server) lookup(uri string) *dialog.Script {
@@ -190,30 +200,4 @@ func applyChanges(text string, changes []any) string {
 		}
 	}
 	return text
-}
-
-func scriptIDFromURI(uri string) (string, bool) {
-	parsed, err := url.Parse(uri)
-	if err != nil || parsed.Scheme != "file" {
-		return "", false
-	}
-	path := parsed.Path
-	if path == "" {
-		path = parsed.Opaque
-	}
-	segments := strings.Split(filepath.ToSlash(path), "/")
-	id := ""
-	found := false
-	for i := 0; i+3 < len(segments); i++ {
-		if segments[i] != "data" || segments[i+2] != "dialog" {
-			continue
-		}
-		remainder := strings.Join(segments[i+3:], "/")
-		if !strings.HasSuffix(remainder, ".txt") || len(remainder) == len(".txt") {
-			continue
-		}
-		id = strings.TrimSuffix(remainder, ".txt")
-		found = true
-	}
-	return id, found
 }

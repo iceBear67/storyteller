@@ -17,6 +17,10 @@ func (s *Server) definition(_ *glsp.Context, params *protocol.DefinitionParams) 
 	if script == nil {
 		return nil, nil
 	}
+	context, err := contextForURI(params.TextDocument.URI)
+	if err != nil {
+		return nil, err
+	}
 	lineIndex := int(params.Position.Line)
 	if lineIndex < 0 || lineIndex >= len(script.Lines) {
 		return nil, nil
@@ -53,10 +57,10 @@ func (s *Server) definition(_ *glsp.Context, params *protocol.DefinitionParams) 
 		}
 		return []protocol.Location{location}, nil
 	}
-	dataDir, ok := dataDirFromURI(params.TextDocument.URI)
-	if !ok {
+	if !context.hasDataDir {
 		return nil, nil
 	}
+	dataDir := context.dataDir
 	namespaces, err := os.ReadDir(dataDir)
 	if err != nil {
 		return nil, nil
@@ -139,28 +143,6 @@ func byteOffsetAt(text string, character int) int {
 		}
 	}
 	return len(text)
-}
-
-func dataDirFromURI(uri string) (string, bool) {
-	parsed, err := url.Parse(uri)
-	if err != nil || parsed.Scheme != "file" {
-		return "", false
-	}
-	path := parsed.Path
-	if path == "" {
-		path = parsed.Opaque
-	}
-	segments := strings.Split(filepath.ToSlash(path), "/")
-	dataDir := ""
-	found := false
-	for i := 0; i+3 < len(segments); i++ {
-		if segments[i] != "data" || segments[i+2] != "dialog" {
-			continue
-		}
-		dataDir = filepath.FromSlash(strings.Join(segments[:i+1], "/"))
-		found = true
-	}
-	return dataDir, found
 }
 
 func scriptPath(dialogDir, scriptID string) (string, bool) {
