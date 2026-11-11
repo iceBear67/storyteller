@@ -91,6 +91,7 @@ class Storyteller : ModInitializer {
             CommandRegistrationCallback.EVENT,
         )
         ActionCommands(commandExecutor, stateManager, CommandRegistrationCallback.EVENT)
+        WorldAnnouncementBroadcaster(debugToggle, ServerTickEvents.END_SERVER_TICK)
     }
 
     override fun onInitialize() {

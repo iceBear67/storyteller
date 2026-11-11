@@ -3,11 +3,13 @@ const vscode = require("vscode");
 const { LanguageClient, State, TransportKind } = require("vscode-languageclient/node");
 const { resolveStc } = require("./stcPath");
 const { ConditionFeatures } = require("./conditions");
+const { createWorldBroadcastListener, writeWorldDeployment } = require("./broadcast");
 
 let client;
 let outputChannel;
 let conditionFeatures;
 let restartChain = Promise.resolve();
+let worlds;
 
 async function activate(context) {
   outputChannel = vscode.window.createOutputChannel("Storyteller", { log: true });
@@ -15,9 +17,20 @@ async function activate(context) {
     () => (client && client.state === State.Running ? client : undefined),
     outputChannel,
   );
+  worlds = new Map();
+  const worldBroadcast = createWorldBroadcastListener(
+    (world) => {
+      worlds.set(world.worldPath, { ...world, receivedAt: Date.now() });
+    },
+    (error) => {
+      outputChannel.appendLine(`world broadcast listener failed: ${error.message ?? error}`);
+    },
+  );
   context.subscriptions.push(
     outputChannel,
     conditionFeatures,
+    { dispose: () => worldBroadcast.close() },
+    vscode.commands.registerCommand("storyteller.selectWorld", selectWorld),
     vscode.languages.registerDocumentFormattingEditProvider(
       { language: "storyteller-dialog" },
       new StorytellerFormatProvider(outputChannel),
@@ -37,6 +50,46 @@ async function activate(context) {
   );
 
   await startClient();
+}
+
+async function selectWorld() {
+  const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  if (!folder) {
+    vscode.window.showErrorMessage("Storyteller: open a workspace folder to configure its world.");
+    return;
+  }
+  const now = Date.now();
+  const available = [...worlds.values()]
+    .filter((world) => now - world.receivedAt <= 10000)
+    .sort((left, right) => right.receivedAt - left.receivedAt);
+  if (available.length === 0) {
+    vscode.window.showErrorMessage(
+      "Storyteller: no world broadcast received. Enable debug mode with /st debug while a local world is open.",
+    );
+    return;
+  }
+  const items = available.map((world) => ({
+    label: world.worldName,
+    description: `Minecraft ${world.gameVersion}`,
+    detail: world.worldPath,
+    world,
+  }));
+  const selected = await vscode.window.showQuickPick(items, {
+    placeHolder: "Select the Minecraft world used by stc build --watch",
+    matchOnDescription: true,
+    matchOnDetail: true,
+  });
+  if (!selected) {
+    return;
+  }
+  let file;
+  try {
+    file = writeWorldDeployment(folder, selected.world.worldPath);
+  } catch (error) {
+    vscode.window.showErrorMessage(`Storyteller: ${error.message ?? error}`);
+    return;
+  }
+  vscode.window.showInformationMessage(`Storyteller: build.watch.outputWorldDir updated in ${file}`);
 }
 
 async function startClient() {
