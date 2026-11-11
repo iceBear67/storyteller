@@ -53,12 +53,13 @@ go build -o stc .
 
 `stc.json` 存放工作区共享配置，`.stc/overrides.json` 存放只在本机生效的覆盖。两个文件都可省略。读取时先解析 `stc.json`，再用 `overrides.json` 的同名键覆盖。`.stc/` 只存放本机配置，不应纳入版本控制。
 
-配置使用带点号的扁平键名，不嵌套对象。已知键的值必须是字符串，`null`、数字、布尔值、数组与对象都会报错；路径为空或 JSON 无效同样让命令直接失败；未知键忽略。相对路径按工作区根目录解析，绝对路径保持不变。
+配置使用带点号的扁平键名，不嵌套对象。`pack.dataDirectory` 与 `build.watch.outputWorldDir` 的值必须是字符串，`editor.lintJavaScript` 的值必须是布尔值；`null` 与错误的类型会让读取该键的工具报错；路径为空或 JSON 无效同样报错；未知键忽略。相对路径按工作区根目录解析，绝对路径保持不变。
 
 | 键 | 缺省值 | 作用 |
 | --- | --- | --- |
 | `pack.dataDirectory` | `data` | 数据包源目录，`lint`、`build` 与语言服务器共用。不能等于工作区根目录，也不能位于 `build/` 下。 |
 | `build.watch.outputWorldDir` | 空 | `stc build --watch` 未传 `--world` 时使用的存档目录。只在 `--watch` 下生效。 |
+| `editor.lintJavaScript` | `true` | VS Code 扩展是否对条件表达式执行 JavaScript 语法检查与诊断。关闭后补全与悬停仍然可用。 |
 
 存档目录因机器而异，`build.watch.outputWorldDir` 通常写在 `.stc/overrides.json` 中：
 
@@ -125,7 +126,7 @@ vim.lsp.enable("storyteller_dialog")
 
 JetBrains 编辑器可以通过 LSP4IJ 添加语言服务器，命令填写可执行文件的绝对路径，文件关联使用 `data/*/dialog/**/*.txt` 这样的通配模式。
 
-VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录的 `.vscode` 已经配置好启动方式，打开仓库根目录后按 F5，新窗口会打开 `testpack/`。扩展通过 `storyteller.stcPath` 设置或 `PATH` 查找 `stc`，文档格式化通过同一个可执行文件的 `stc fmt -` 完成。扩展按标准目录布局注册 `data/*/dialog/*.txt`；`pack.dataDirectory` 指向其他目录时，需要在编辑器里手动把这些文件关联到 `storyteller-dialog` 语言。条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务提供。扩展把条件放进带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文件，TypeScript 专属的断言与类型标注会作为语法错误报告；状态键来自 `storyteller.stateSymbols` 命令读取的项目里 `update` 命令。
+VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录的 `.vscode` 已经配置好启动方式，打开仓库根目录后按 F5，新窗口会打开 `testpack/`。扩展通过 `storyteller.stcPath` 设置或 `PATH` 查找 `stc`，文档格式化通过同一个可执行文件的 `stc fmt -` 完成。条件表达式的 JavaScript 诊断由 `editor.lintJavaScript` 控制，缺省开启。扩展按标准目录布局注册 `data/*/dialog/*.txt`；`pack.dataDirectory` 指向其他目录时，需要在编辑器里手动把这些文件关联到 `storyteller-dialog` 语言。条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务提供。扩展把条件放进带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文件，TypeScript 专属的断言与类型标注会作为语法错误报告；状态键来自 `storyteller.stateSymbols` 命令读取的项目里 `update` 命令。
 
 ## 高亮
 

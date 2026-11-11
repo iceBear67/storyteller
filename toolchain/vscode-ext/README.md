@@ -25,6 +25,8 @@ Condition expressions use the built-in TypeScript and JavaScript language servic
 
 The setting applies without reloading the window; changing it restarts the language server.
 
+`editor.lintJavaScript` in the workspace `stc.json` or `.stc/overrides.json` controls the JavaScript diagnostics for condition expressions. It defaults to `true`; `false` disables the diagnostics while completion and hover remain available. The extension uses the same config files and precedence as `stc`: it walks up from the edited script to the nearest `stc.json`, reads `stc.json` first, then applies matching keys from `.stc/overrides.json`.
+
 ## Development
 
 ```bash

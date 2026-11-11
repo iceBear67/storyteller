@@ -1,11 +1,13 @@
 const crypto = require("crypto");
 const vscode = require("vscode");
+const { lintJavaScriptForFile } = require("./config");
 
 const LANGUAGE_ID = "storyteller-dialog";
 const VIRTUAL_SCHEME = "storyteller-js";
 const SELECTOR = { language: LANGUAGE_ID };
 const SYMBOL_TYPES = new Set(["boolean", "number", "string", "any"]);
 const CHECK_DIRECTIVE = "// @ts-check";
+const NO_CHECK_DIRECTIVE = "// @ts-nocheck";
 
 class ConditionFeatures {
   constructor(getClient, outputChannel) {
@@ -19,6 +21,7 @@ class ConditionFeatures {
     this.symbolGeneration = 0;
     this.symbolFailureReported = false;
     this.featureFailureReported = false;
+    this.configurationFailureReported = false;
     this.disposed = false;
     this.disposables = [];
     this.changeEmitter = new vscode.EventEmitter();
@@ -51,6 +54,16 @@ class ConditionFeatures {
         watcher.onDidChange(() => this.scheduleSymbolRefresh()),
         watcher.onDidCreate(() => this.scheduleSymbolRefresh()),
         watcher.onDidDelete(() => this.scheduleSymbolRefresh()),
+      );
+    }
+
+    for (const pattern of ["**/stc.json", "**/.stc/overrides.json"]) {
+      const watcher = vscode.workspace.createFileSystemWatcher(pattern);
+      this.disposables.push(
+        watcher,
+        watcher.onDidChange(() => this.refreshConfiguration()),
+        watcher.onDidCreate(() => this.refreshConfiguration()),
+        watcher.onDidDelete(() => this.refreshConfiguration()),
       );
     }
 
@@ -139,12 +152,17 @@ class ConditionFeatures {
     if (document.languageId !== LANGUAGE_ID) {
       return;
     }
-    const key = document.uri.toString();
-    this.diagnostics.delete(document.uri);
-    const timer = this.diagnosticTimers.get(key);
-    if (timer) {
-      clearTimeout(timer);
-      this.diagnosticTimers.delete(key);
+    this.clearDiagnostics(document.uri);
+  }
+
+  refreshConfiguration() {
+    this.configurationFailureReported = false;
+    for (const document of vscode.workspace.textDocuments) {
+      if (document.languageId !== LANGUAGE_ID) {
+        continue;
+      }
+      this.rebuild(document);
+      this.scheduleDiagnostics(document);
     }
   }
 
@@ -157,13 +175,25 @@ class ConditionFeatures {
     return this.rebuild(document);
   }
 
+  lintJavaScriptFor(document) {
+    if (document.uri.scheme !== "file") {
+      return true;
+    }
+    try {
+      return lintJavaScriptForFile(document.uri.fsPath);
+    } catch (error) {
+      this.reportConfigurationFailure(error);
+      return true;
+    }
+  }
+
   rebuild(document) {
     const key = document.uri.toString();
     const text = document.getText();
     const spans = conditionSpans(text);
     if (spans.length === 0) {
       this.entries.delete(key);
-      this.diagnostics.delete(document.uri);
+      this.clearDiagnostics(document.uri);
       return undefined;
     }
     let entry = this.entries.get(key);
@@ -179,7 +209,7 @@ class ConditionFeatures {
     }
     entry.spans = spans;
     entry.version = document.version;
-    const built = virtualContent(text, spans, this.symbols.get(key));
+    const built = virtualContent(text, spans, this.symbols.get(key), this.lintJavaScriptFor(document));
     entry.preambleLines = built.preambleLines;
     if (entry.content !== built.content) {
       entry.content = built.content;
@@ -285,6 +315,10 @@ class ConditionFeatures {
     if (this.disposed || document.languageId !== LANGUAGE_ID) {
       return;
     }
+    if (!this.lintJavaScriptFor(document)) {
+      this.clearDiagnostics(document.uri);
+      return;
+    }
     const key = document.uri.toString();
     const previous = this.diagnosticTimers.get(key);
     if (previous) {
@@ -299,12 +333,26 @@ class ConditionFeatures {
     );
   }
 
+  clearDiagnostics(uri) {
+    this.diagnostics.delete(uri);
+    const key = uri.toString();
+    const timer = this.diagnosticTimers.get(key);
+    if (timer) {
+      clearTimeout(timer);
+      this.diagnosticTimers.delete(key);
+    }
+  }
+
   async updateDiagnostics(uri) {
     if (this.disposed) {
       return;
     }
     const document = findDocument(uri);
     if (!document || document.languageId !== LANGUAGE_ID) {
+      this.diagnostics.delete(uri);
+      return;
+    }
+    if (!this.lintJavaScriptFor(document)) {
       this.diagnostics.delete(uri);
       return;
     }
@@ -349,6 +397,16 @@ class ConditionFeatures {
     vscode.window.showErrorMessage(
       `Storyteller: condition language features failed (${message}). Ensure the built-in TypeScript and JavaScript extension is enabled.`,
     );
+  }
+
+  reportConfigurationFailure(error) {
+    const message = errorMessage(error);
+    this.output.appendLine(`workspace configuration failed: ${message}`);
+    if (this.configurationFailureReported) {
+      return;
+    }
+    this.configurationFailureReported = true;
+    vscode.window.showErrorMessage(`Storyteller: workspace configuration failed (${message})`);
   }
 }
 
@@ -406,7 +464,7 @@ function conditionAt(entry, position) {
   );
 }
 
-function virtualContent(text, spans, symbols) {
+function virtualContent(text, spans, symbols, lintJavaScript) {
   const lines = text.split(/\r?\n/);
   const byLine = new Map();
   for (const span of spans) {
@@ -437,8 +495,9 @@ function virtualContent(text, spans, symbols) {
     return characters.join("");
   });
   const declarations = declarationLines(symbols);
+  const directive = lintJavaScript ? CHECK_DIRECTIVE : NO_CHECK_DIRECTIVE;
   return {
-    content: [CHECK_DIRECTIVE, "{", ...declarations, ...masked, "}"].join("\n"),
+    content: [directive, "{", ...declarations, ...masked, "}"].join("\n"),
     preambleLines: 2 + declarations.length,
   };
 }
