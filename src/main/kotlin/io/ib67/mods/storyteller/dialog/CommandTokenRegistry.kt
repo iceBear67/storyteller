@@ -67,6 +67,11 @@ object CommandTokenRegistry {
         return consumed.add(playerId to token)
     }
 
+    @Synchronized
+    fun resetConsumed(playerId: UUID, token: String) {
+        consumed.remove(playerId to token)
+    }
+
     internal fun builder(): Builder = Builder()
 
     @Synchronized

@@ -82,6 +82,16 @@ class CommandTokenRegistryTest {
     }
 
     @Test
+    fun `a consumed token can be consumed again after the used state is reset`() {
+        val builder = CommandTokenRegistry.builder()
+        val token = builder.register(CommandCall(commands = listOf("consume-reset"), selector = "@a"))
+        CommandTokenRegistry.install(builder)
+        assertTrue(CommandTokenRegistry.consume(player, token))
+        CommandTokenRegistry.resetConsumed(player, token)
+        assertTrue(CommandTokenRegistry.consume(player, token))
+    }
+
+    @Test
     fun `consumption is tracked per player`() {
         val builder = CommandTokenRegistry.builder()
         val token = builder.register(CommandCall(commands = listOf("consume-per-player"), selector = "@a"))

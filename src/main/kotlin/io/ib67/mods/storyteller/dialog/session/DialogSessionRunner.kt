@@ -165,6 +165,7 @@ class DialogSessionRunner(
     private fun renderAction(player: ServerPlayer, action: Action, audienceSelector: ParsedSelector) {
         val component = renderer.render(action) { commands -> commandExecutor.capture(player, commands) }
             ?: return
+        val recipients = commandExecutor.findAudience(player, audienceSelector.selector)
         if (action is DialogueAction) {
             val clickCommand = action.clickCommand
             if (clickCommand != null) {
@@ -172,12 +173,15 @@ class DialogSessionRunner(
                     is CommandInvocation.Tokenized -> clickCommand.token
                     is CommandInvocation.Raw -> throw IllegalStateException("Click command is not tokenized")
                 }
+                for (recipient in recipients) {
+                    CommandTokenRegistry.resetConsumed(recipient.uuid, token)
+                }
                 component.style = component.style.withClickEvent(
                     ClickEvent.RunCommand("storyteller:run_action $token"),
                 )
             }
         }
-        for (recipient in commandExecutor.findAudience(player, audienceSelector.selector)) {
+        for (recipient in recipients) {
             recipient.sendSystemMessage(component.copy())
         }
     }
