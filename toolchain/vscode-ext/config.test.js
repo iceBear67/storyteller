@@ -3,7 +3,12 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { findConfigRoot, loadConfig, lintJavaScriptForFile } = require("./config");
+const {
+  findConfigRoot,
+  loadConfig,
+  lintJavaScriptForFile,
+  resolveLintJavaScript,
+} = require("./config");
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stc-config-"));
@@ -22,9 +27,18 @@ function dialogFile(root) {
   return writeFile(root, path.join("data", "demo", "dialog", "start.txt"), "Alice: hi\n");
 }
 
-test("defaults to enabled without a config", (t) => {
+test("leaves editor.lintJavaScript undefined without a config", (t) => {
   const root = tempDir(t);
-  assert.equal(lintJavaScriptForFile(dialogFile(root)), true);
+  assert.equal(lintJavaScriptForFile(dialogFile(root)), undefined);
+});
+
+test("resolves lint precedence", () => {
+  assert.equal(resolveLintJavaScript(true, false, false, false), true);
+  assert.equal(resolveLintJavaScript(undefined, true, false, false), true);
+  assert.equal(resolveLintJavaScript(undefined, undefined, false, true), false);
+  assert.equal(resolveLintJavaScript(undefined, undefined, undefined, false), false);
+  assert.equal(resolveLintJavaScript(undefined, undefined, undefined, undefined), true);
+  assert.equal(resolveLintJavaScript("true", undefined, false, undefined), false);
 });
 
 test("reads editor.lintJavaScript from stc.json", (t) => {
@@ -42,6 +56,33 @@ test("overrides win over stc.json", (t) => {
   writeFile(root, "stc.json", `{"editor.lintJavaScript":false}`);
   writeFile(root, path.join(".stc", "overrides.json"), `{"editor.lintJavaScript":true}`);
   assert.equal(lintJavaScriptForFile(dialogFile(root)), true);
+});
+
+test("reads build.watch.outputWorldDir from stc.json", (t) => {
+  const root = tempDir(t);
+  writeFile(root, "stc.json", `{"build.watch.outputWorldDir":"../saves/demo"}`);
+  assert.equal(loadConfig(root).outputWorldDir, "../saves/demo");
+});
+
+test("overrides win for build.watch.outputWorldDir", (t) => {
+  const root = tempDir(t);
+  writeFile(root, "stc.json", `{"build.watch.outputWorldDir":"../saves/first"}`);
+  writeFile(root, path.join(".stc", "overrides.json"), `{"build.watch.outputWorldDir":"../saves/second"}`);
+  assert.equal(loadConfig(root).outputWorldDir, "../saves/second");
+});
+
+test("leaves build.watch.outputWorldDir undefined without a config value", (t) => {
+  const root = tempDir(t);
+  writeFile(root, "stc.json", "{}");
+  assert.equal(loadConfig(root).outputWorldDir, undefined);
+});
+
+test("requires a non-empty string for build.watch.outputWorldDir", (t) => {
+  for (const value of [`"  "`, "5", "null"]) {
+    const root = tempDir(t);
+    writeFile(root, "stc.json", `{"build.watch.outputWorldDir":${value}}`);
+    assert.throws(() => loadConfig(root), /must be a non-empty string/);
+  }
 });
 
 test("ignores unknown keys", (t) => {
@@ -93,5 +134,5 @@ test("rejects a config directory", (t) => {
 test("ignores overrides without stc.json", (t) => {
   const root = tempDir(t);
   writeFile(root, path.join(".stc", "overrides.json"), `{"editor.lintJavaScript":false}`);
-  assert.equal(lintJavaScriptForFile(dialogFile(root)), true);
+  assert.equal(lintJavaScriptForFile(dialogFile(root)), undefined);
 });

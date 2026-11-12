@@ -23,6 +23,20 @@
         "title": "Storyteller: Select Minecraft World"
       }
     ],
+    "taskDefinitions": [
+      {
+        "type": "storyteller.watch",
+        "required": [
+          "workspaceFolder"
+        ],
+        "properties": {
+          "workspaceFolder": {
+            "type": "string",
+            "description": "Workspace folder in which stc build --watch runs."
+          }
+        }
+      }
+    ],
     "languages": [
       {
         "id": "storyteller-dialog",
@@ -72,12 +86,18 @@
           "default": "",
           "scope": "window",
           "markdownDescription": "Path to the `stc` executable. A relative path is resolved against the first workspace folder, and a bare command name is searched on `PATH`. When empty, `stc` is searched on `PATH`."
+        },
+        "storyteller.editor.lintJavaScript": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Run JavaScript syntax and type diagnostics for condition expressions. A workspace or workspace folder setting overrides the value in the workspace `stc.json` or `.stc/overrides.json`, and that project value overrides the user setting. Completion and hover remain available when diagnostics are disabled."
         }
       }
     }
   },
   "scripts": {
-    "check": "node --check extension.js && node --check stcPath.js && node --check conditions.js && node --check config.js && node --check broadcast.js",
+    "check": "node --check extension.js && node --check stcPath.js && node --check conditions.js && node --check config.js && node --check broadcast.js && node --check watch.js",
     "test": "node --test config.test.js broadcast.test.js"
   },
   "dependencies": {

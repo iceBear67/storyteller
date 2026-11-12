@@ -52,15 +52,14 @@ func newBuildCommand() *cobra.Command {
 				world:    world,
 				watch:    watch,
 			}
+			logger := newLogger(cmd).With("build")
 			build := func() error {
 				outputs, err := buildWorkspace(options)
 				if err != nil {
 					return err
 				}
 				for _, output := range outputs {
-					if _, err := fmt.Fprintf(cmd.OutOrStdout(), "wrote %s\n", output); err != nil {
-						return err
-					}
+					logger.Infof("wrote %s", output)
 				}
 				return nil
 			}
@@ -70,10 +69,9 @@ func newBuildCommand() *cobra.Command {
 			if !watch {
 				return nil
 			}
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "watching %s\n", current.Root); err != nil {
-				return err
-			}
-			return watchWorkspace(current.Root, build, cmd.ErrOrStderr())
+			watchLogger := logger.With("watch")
+			watchLogger.Infof("watching %s", absoluteRoot)
+			return watchWorkspace(current.Root, build, watchLogger)
 		},
 	}
 	command.Flags().StringVar(&world, "world", "", "World directory to deploy the packs into")

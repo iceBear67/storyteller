@@ -4,6 +4,7 @@ const { LanguageClient, State, TransportKind } = require("vscode-languageclient/
 const { resolveStc } = require("./stcPath");
 const { ConditionFeatures } = require("./conditions");
 const { createWorldBroadcastListener, writeWorldDeployment } = require("./broadcast");
+const { WatchTaskProvider, TASK_TYPE } = require("./watch");
 
 let client;
 let outputChannel;
@@ -35,6 +36,14 @@ async function activate(context) {
       { language: "storyteller-dialog" },
       new StorytellerFormatProvider(outputChannel),
     ),
+    vscode.tasks.registerTaskProvider(
+      TASK_TYPE,
+      new WatchTaskProvider({
+        resolveStc,
+        outputChannel,
+        selectWorld,
+      }),
+    ),
   );
 
   context.subscriptions.push(
@@ -46,14 +55,17 @@ async function activate(context) {
             reportError(`language server restart failed: ${error.message ?? error}`);
           });
       }
+      if (event.affectsConfiguration("storyteller.editor.lintJavaScript")) {
+        conditionFeatures.refreshConfiguration();
+      }
     }),
   );
 
   await startClient();
 }
 
-async function selectWorld() {
-  const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+async function selectWorld(targetFolder) {
+  const folder = targetFolder ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!folder) {
     vscode.window.showErrorMessage("Storyteller: open a workspace folder to configure its world.");
     return;

@@ -1,6 +1,6 @@
 const crypto = require("crypto");
 const vscode = require("vscode");
-const { lintJavaScriptForFile } = require("./config");
+const { lintJavaScriptForFile, resolveLintJavaScript } = require("./config");
 
 const LANGUAGE_ID = "storyteller-dialog";
 const VIRTUAL_SCHEME = "storyteller-js";
@@ -179,12 +179,21 @@ class ConditionFeatures {
     if (document.uri.scheme !== "file") {
       return true;
     }
+    const inspected = vscode.workspace
+      .getConfiguration("storyteller", document.uri)
+      .inspect("editor.lintJavaScript");
+    let project;
     try {
-      return lintJavaScriptForFile(document.uri.fsPath);
+      project = lintJavaScriptForFile(document.uri.fsPath);
     } catch (error) {
       this.reportConfigurationFailure(error);
-      return true;
     }
+    return resolveLintJavaScript(
+      inspected?.workspaceFolderValue,
+      inspected?.workspaceValue,
+      project,
+      inspected?.globalValue,
+    );
   }
 
   rebuild(document) {

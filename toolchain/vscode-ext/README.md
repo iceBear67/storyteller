@@ -12,6 +12,7 @@ Language support for Storyteller dialog scripts.
 - Document formatting through `stc fmt -`.
 - JavaScript completion, hover and diagnostics inside condition expressions.
 - World selection from Storyteller debug broadcasts, writing `build.watch.outputWorldDir` to `.stc/overrides.json`.
+- A `stc: build --watch` task that builds and deploys the packs when files change.
 
 Condition expressions use the built-in TypeScript and JavaScript language service. The extension builds a virtual JavaScript document with `// @ts-check` and JSDoc type annotations, so expressions are parsed as JavaScript and TypeScript-only syntax is reported as an error. State keys are collected from every `update [global] <key> <value>` and `delete [global] <key>` command in the pack and provided to the expression as typed identifiers. Values are typed as `boolean`, `number` or `string`; integer and decimal values both use `number`. A key updated with conflicting kinds, or only deleted, is typed as `any`. Global keys are available as properties of `global`.
 
@@ -26,7 +27,11 @@ Condition expressions use the built-in TypeScript and JavaScript language servic
 
 The setting applies without reloading the window; changing it restarts the language server.
 
-`editor.lintJavaScript` in the workspace `stc.json` or `.stc/overrides.json` controls the JavaScript diagnostics for condition expressions. It defaults to `true`; `false` disables the diagnostics while completion and hover remain available. The extension uses the same config files and precedence as `stc`: it walks up from the edited script to the nearest `stc.json`, reads `stc.json` first, then applies matching keys from `.stc/overrides.json`.
+`editor.lintJavaScript` in the workspace `stc.json` or `.stc/overrides.json` controls the JavaScript diagnostics for condition expressions. The same value can be set in VS Code as `storyteller.editor.lintJavaScript` (Storyteller › Editor › Lint JavaScript). Precedence: workspace folder setting, then workspace setting, then the project config, then the user setting; the default is `true`. `false` disables the diagnostics while completion and hover remain available. The extension walks up from the edited script to the nearest `stc.json`, reads `stc.json` first, then applies matching keys from `.stc/overrides.json`.
+
+## Build and watch
+
+Run `Tasks: Run Task` and pick `stc: build --watch` to start `stc build --watch` in the workspace folder. When `build.watch.outputWorldDir` is missing from `stc.json` and `.stc/overrides.json`, the task shows a warning with a `Select World` action; until a world is selected, the packs are written to `build/assets.zip` and `build/data.zip`.
 
 ## World selection
 

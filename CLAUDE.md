@@ -141,9 +141,9 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 `DialogScriptRegistry` 是普通类，测试各自创建实例，脚本 ID 只需在单个实例内唯一。
 
-## stc 工具链
+## 工具链
 
-`stc` 的源码在 `toolchain/stc/`，VS Code 扩展在 `toolchain/vscode-ext/`。语言服务器支持语义高亮、诊断、转到定义与重命名；它从文档所在目录向上查找 `stc.json` 确定工作区，找不到时按 `data/<命名空间>/dialog` 推断数据包目录。扩展通过设置 `storyteller.stcPath` 或 `PATH` 查找 `stc`，设置变化后自动重启语言服务器。条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，语言服务器只标记条件括号。条件表达式的补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务处理：扩展把脚本转换成带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文档，并通过 `workspace/executeCommand` 调用 `storyteller.stateSymbols` 取得状态键。条件按 JavaScript 解析，TypeScript 专属的断言、类型标注等写法会作为语法错误报告。状态键来自工作区全部 `update [global] 键名 值` 与 `delete [global] 键名` 命令，只按是否出现收集，不分析先后顺序与分支。类型按运行时取值规则推断：布尔、整数、小数、字符串；整数与小数都写成 TypeScript 的 `number`，同一键出现不同种类或只被 `delete` 时使用 `any`。工作区根目录可放置 `stc.json` 与 `.stc/overrides.json`，两个文件都使用带点号的扁平键名；先读取 `stc.json`，再用 `overrides.json` 覆盖同名键。`pack.dataDirectory` 指定数据包目录，缺省为 `data`；`build.watch.outputWorldDir` 是 `stc build --watch` 未传 `--world` 时的默认存档目录；`editor.lintJavaScript` 控制 VS Code 扩展对条件表达式的 JavaScript 诊断，缺省为 `true`。VS Code 扩展按同样的查找与合并规则读取 `editor.lintJavaScript`。`stc lint` 检查数据包目录下全部 `<命名空间>/dialog/` 中的 `.txt` 脚本，并解析 `goto`、`expect` 的跨文件引用；`stc build` 读取工作区 `pack.mcmeta`，其中 `pack.description` 由两个包共用，`pack.resourcepack` 与 `pack.datapack` 分别写入资源包与数据包的元数据。`stc build --world <存档目录>` 把两个包以目录形式部署到存档的 `datapacks/` 与 `resourcepacks/`，Minecraft 根目录由存档目录的位置反推，`--watch` 在文件变化后重新构建。`stc fmt [path]` 格式化文件或目录下的 `.txt` 脚本，路径指向工作区时使用 `pack.dataDirectory`；`stc fmt -` 从标准输入读取并输出格式化结果，VS Code 扩展通过它注册文档格式化。仓库根目录的 `Makefile` 提供 `watch` 目标，构建 `toolchain/stc/stc` 后以 `testpack/` 为工作区运行 `stc build --watch`；存档目录由 `testpack/.stc/overrides.json` 中的 `build.watch.outputWorldDir` 提供。当前环境的测试工作区是仓库根目录的 `testpack/`，该目录不纳入版本控制，里面有用于 lint、build 与 watch 的示例项目。
+`toolchain/` 存放对话脚本工具链：Go 编写的 `stc`（语言服务器、lint、build、fmt）与 VS Code 扩展。工作区配置、命令、编辑器集成、日志与测试工作区的详细说明见 `toolchain/CLAUDE.md`。
 
 ## 架构约束
 

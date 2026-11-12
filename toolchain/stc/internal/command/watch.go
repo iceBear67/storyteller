@@ -2,8 +2,6 @@ package command
 
 import (
 	"errors"
-	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,10 +10,11 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 
+	"io.ib67.mods.storyteller/toolchain/internal/logging"
 	"io.ib67.mods.storyteller/toolchain/internal/workspace"
 )
 
-func watchWorkspace(root string, rebuild func() error, errorOut io.Writer) error {
+func watchWorkspace(root string, rebuild func() error, logger *logging.Logger) error {
 	absoluteRoot, err := filepath.Abs(root)
 	if err != nil {
 		return err
@@ -75,8 +74,9 @@ func watchWorkspace(root string, rebuild func() error, errorOut io.Writer) error
 			if !watchRelevant(event.Name, absoluteRoot, dataDir) {
 				continue
 			}
+			logger.Debugf("changed %s", event.Name)
 			if err := addWatches(); err != nil {
-				fmt.Fprintln(errorOut, err)
+				logger.Errorf("cannot refresh watched directories: %v", err)
 			}
 			if !timer.Stop() {
 				select {
@@ -89,11 +89,14 @@ func watchWorkspace(root string, rebuild func() error, errorOut io.Writer) error
 			if !ok {
 				return nil
 			}
-			fmt.Fprintln(errorOut, err)
+			logger.Errorf("watch error: %v", err)
 		case <-timer.C:
+			logger.Infof("rebuilding")
 			if err := rebuild(); err != nil {
-				fmt.Fprintln(errorOut, err)
+				logger.Errorf("rebuild failed: %v", err)
+				continue
 			}
+			logger.Infof("build finished")
 		}
 	}
 }

@@ -61,6 +61,8 @@ go build -o stc .
 | `build.watch.outputWorldDir` | 空 | `stc build --watch` 未传 `--world` 时使用的存档目录。只在 `--watch` 下生效。 |
 | `editor.lintJavaScript` | `true` | VS Code 扩展是否对条件表达式执行 JavaScript 语法检查与诊断。关闭后补全与悬停仍然可用。 |
 
+VS Code 设置 `storyteller.editor.lintJavaScript` 可以覆盖 `editor.lintJavaScript`：工作区文件夹值优先于工作区值，工作区值优先于项目配置，项目配置优先于用户设置。
+
 存档目录因机器而异，`build.watch.outputWorldDir` 通常写在 `.stc/overrides.json` 中：
 
 ```json
@@ -84,6 +86,18 @@ go build -o stc .
 `--world` 的相对路径按运行命令时的工作目录解析。部署会替换目标目录中的 `pack.mcmeta` 与对应的 `assets/` 或 `data/` 目录，保留目录里的其他文件。
 
 `stc build --watch` 在首次构建后继续运行，监视工作区的 `pack.mcmeta`、`stc.json`、`.stc/overrides.json`、`assets/` 与数据包目录，文件变化停止 200 毫秒后重新构建。未传 `--world` 且配置了 `build.watch.outputWorldDir` 时，首次构建与后续重建都会部署到该存档目录；没有这个键时生成压缩包。命令行显式传入的 `--world` 始终优先。
+
+## 日志
+
+`stc` 把运行日志写到标准错误，诊断与格式化结果仍写到标准输出，方便编辑器与脚本解析。
+
+- 每行由时间、级别、来源与消息组成，例如 `12:00:00  INFO   watch  build finished`。
+- `--log-theme auto|dark|light|none` 选择配色，缺省 `auto`；`auto` 根据 `COLORFGBG` 推断终端背景深浅，无法推断时使用深色配色。
+- `--color auto|always|never` 控制是否着色，缺省 `auto`，只在标准错误连接到终端时输出 ANSI 颜色；`always` 用于把输出转交给渲染 ANSI 的界面，例如 VS Code 任务终端。
+- `NO_COLOR` 环境变量在 `--color auto` 下关闭颜色。
+- `--verbose` 显示 `DEBUG` 级别消息。`stc build --watch` 用它查看每个触发重建的文件。
+
+这些选项是全局选项，写在子命令前后都可以。VS Code 扩展启动的 `stc build --watch` 任务按编辑器当前主题传入 `--log-theme`，并使用 `--color always` 让任务终端显示颜色。
 
 ## 格式化
 
@@ -126,7 +140,7 @@ vim.lsp.enable("storyteller_dialog")
 
 JetBrains 编辑器可以通过 LSP4IJ 添加语言服务器，命令填写可执行文件的绝对路径，文件关联使用 `data/*/dialog/**/*.txt` 这样的通配模式。
 
-VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录的 `.vscode` 已经配置好启动方式，打开仓库根目录后按 F5，新窗口会打开 `testpack/`。扩展通过 `storyteller.stcPath` 设置或 `PATH` 查找 `stc`，文档格式化通过同一个可执行文件的 `stc fmt -` 完成。条件表达式的 JavaScript 诊断由 `editor.lintJavaScript` 控制，缺省开启。扩展按标准目录布局注册 `data/*/dialog/*.txt`；`pack.dataDirectory` 指向其他目录时，需要在编辑器里手动把这些文件关联到 `storyteller-dialog` 语言。条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务提供。扩展把条件放进带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文件，TypeScript 专属的断言与类型标注会作为语法错误报告；状态键来自 `storyteller.stateSymbols` 命令读取的项目里 `update` 命令。
+VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录的 `.vscode` 已经配置好启动方式，打开仓库根目录后按 F5，新窗口会打开 `testpack/`。扩展通过 `storyteller.stcPath` 设置或 `PATH` 查找 `stc`，文档格式化通过同一个可执行文件的 `stc fmt -` 完成。条件表达式的 JavaScript 诊断由 `editor.lintJavaScript` 或 VS Code 设置 `storyteller.editor.lintJavaScript` 控制，缺省开启。扩展按标准目录布局注册 `data/*/dialog/*.txt`；`pack.dataDirectory` 指向其他目录时，需要在编辑器里手动把这些文件关联到 `storyteller-dialog` 语言。条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务提供。扩展把条件放进带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文件，TypeScript 专属的断言与类型标注会作为语法错误报告；状态键来自 `storyteller.stateSymbols` 命令读取的项目里 `update` 命令。
 
 ## 高亮
 

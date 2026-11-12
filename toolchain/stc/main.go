@@ -1,15 +1,15 @@
 package main
 
 import (
-	"fmt"
 	"os"
 
 	"io.ib67.mods.storyteller/toolchain/internal/command"
 )
 
 func main() {
-	if err := command.NewRoot().Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+	root := command.NewRoot()
+	if err := root.Execute(); err != nil {
+		command.ReportError(root, err)
 		os.Exit(1)
 	}
 }

@@ -4,6 +4,7 @@ const path = require("path");
 const CONFIG_FILE = "stc.json";
 const OVERRIDES_FILE = path.join(".stc", "overrides.json");
 const LINT_JAVASCRIPT_KEY = "editor.lintJavaScript";
+const OUTPUT_WORLD_KEY = "build.watch.outputWorldDir";
 
 function findConfigRoot(startDir) {
   let directory = path.resolve(startDir);
@@ -32,7 +33,8 @@ function findConfigRoot(startDir) {
 }
 
 function loadConfig(root) {
-  let lintJavaScript = true;
+  let lintJavaScript;
+  let outputWorldDir;
   for (const name of [CONFIG_FILE, OVERRIDES_FILE]) {
     const file = path.join(root, name);
     let content;
@@ -60,16 +62,32 @@ function loadConfig(root) {
       }
       lintJavaScript = value;
     }
+    if (Object.prototype.hasOwnProperty.call(parsed, OUTPUT_WORLD_KEY)) {
+      const value = parsed[OUTPUT_WORLD_KEY];
+      if (typeof value !== "string" || value.trim() === "") {
+        throw new Error(`${OUTPUT_WORLD_KEY} must be a non-empty string in ${file}`);
+      }
+      outputWorldDir = value;
+    }
   }
-  return { lintJavaScript };
+  return { lintJavaScript, outputWorldDir };
 }
 
 function lintJavaScriptForFile(filePath) {
   const root = findConfigRoot(path.dirname(filePath));
   if (!root) {
-    return true;
+    return undefined;
   }
   return loadConfig(root).lintJavaScript;
 }
 
-module.exports = { findConfigRoot, loadConfig, lintJavaScriptForFile };
+function resolveLintJavaScript(workspaceFolderValue, workspaceValue, projectValue, globalValue) {
+  for (const value of [workspaceFolderValue, workspaceValue, projectValue, globalValue]) {
+    if (typeof value === "boolean") {
+      return value;
+    }
+  }
+  return true;
+}
+
+module.exports = { findConfigRoot, loadConfig, lintJavaScriptForFile, resolveLintJavaScript };
