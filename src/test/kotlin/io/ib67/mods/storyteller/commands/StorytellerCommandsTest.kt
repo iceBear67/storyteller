@@ -101,19 +101,22 @@ class StorytellerCommandsTest {
     }
 
     @Test
-    fun `st keeps player commands available without admin permission`() {
+    fun `st and state keep player commands available without admin permission`() {
         val dispatcher = dispatcher(DebugToggleEvent())
         val source = Commands.createCompilationContext(LevelBasedPermissionSet.ALL)
         fun nodes(command: String): Set<String> =
             dispatcher.parse(command, source).context.nodes.map { it.node.name }.toSet()
-        assertTrue("get" in nodes("st get key"))
+        assertTrue("get" in nodes("state get key"))
+        assertTrue("size" in nodes("state size key"))
         assertTrue("check" in nodes("st check true"))
         assertTrue("return" in nodes("st return"))
         assertTrue("reset" in nodes("st reset"))
         assertTrue("run_action" in nodes("st run_action token"))
-        assertFalse("update" in nodes("st update key value"))
+        assertFalse("set" in nodes("state set key value"))
+        assertFalse("add" in nodes("state add key value"))
+        assertFalse("sub" in nodes("state sub key value"))
+        assertFalse("del" in nodes("state del key"))
         assertFalse("goto" in nodes("st goto script:dialog"))
-        assertFalse("delete" in nodes("st delete key"))
         assertFalse("debug" in nodes("st debug"))
         assertFalse("run" in nodes("st run foo"))
     }
@@ -218,10 +221,119 @@ class StorytellerCommandsTest {
         state.globalState[TypedKey.of("beta")] = true
         val dispatcher = dispatcher(DebugToggleEvent(), state)
         val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
-        val parse = dispatcher.parse("st update global ", source)
+        val parse = dispatcher.parse("state set global ", source)
         val texts = dispatcher.getCompletionSuggestions(parse).join().list.map { it.text }
         assertTrue("alpha" in texts)
         assertTrue("beta" in texts)
+    }
+
+    @Test
+    fun `state set writes literals to the global state`() {
+        val state = createStateManager()
+        val dispatcher = dispatcher(DebugToggleEvent(), state)
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        dispatcher.execute("state set global number 1", source)
+        dispatcher.execute("state set global decimal 1.5", source)
+        dispatcher.execute("state set global flag true", source)
+        dispatcher.execute("state set global name hello world", source)
+        assertEquals(1, state.globalState[TypedKey.of<Any>("number")])
+        assertEquals(1.5, state.globalState[TypedKey.of<Any>("decimal")])
+        assertEquals(true, state.globalState[TypedKey.of<Any>("flag")])
+        assertEquals("hello world", state.globalState[TypedKey.of<Any>("name")])
+    }
+
+    @Test
+    fun `state del removes a key`() {
+        val state = createStateManager()
+        val dispatcher = dispatcher(DebugToggleEvent(), state)
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        dispatcher.execute("state set global gone 1", source)
+        dispatcher.execute("state del global gone", source)
+        assertFalse(state.globalState.contains(TypedKey.of<Any>("gone")))
+    }
+
+    @Test
+    fun `state add and sub follow numeric semantics`() {
+        val state = createStateManager()
+        val dispatcher = dispatcher(DebugToggleEvent(), state)
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        dispatcher.execute("state set global score 1", source)
+        dispatcher.execute("state add global score 2", source)
+        assertEquals(3, state.globalState[TypedKey.of<Any>("score")])
+        dispatcher.execute("state sub global score 1", source)
+        assertEquals(2, state.globalState[TypedKey.of<Any>("score")])
+        dispatcher.execute("state set global ratio 1.5", source)
+        dispatcher.execute("state add global ratio 0.25", source)
+        assertEquals(1.75, state.globalState[TypedKey.of<Any>("ratio")])
+        dispatcher.execute("state sub global ratio 0.5", source)
+        assertEquals(1.25, state.globalState[TypedKey.of<Any>("ratio")])
+    }
+
+    @Test
+    fun `state add and sub modify lists`() {
+        val state = createStateManager()
+        val dispatcher = dispatcher(DebugToggleEvent(), state)
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        dispatcher.execute("state add global items apple", source)
+        dispatcher.execute("state add global items 3", source)
+        assertEquals(listOf<Any>("apple", 3), state.globalState[TypedKey.of<Any>("items")])
+        assertEquals(2, dispatcher.execute("state size global items", source))
+        dispatcher.execute("state sub global items apple", source)
+        assertEquals(listOf<Any>(3), state.globalState[TypedKey.of<Any>("items")])
+        assertEquals(1, dispatcher.execute("state size global items", source))
+    }
+
+    @Test
+    fun `state add and sub reject non numeric values for numeric keys`() {
+        val state = createStateManager()
+        val dispatcher = dispatcher(DebugToggleEvent(), state)
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        dispatcher.execute("state set global score 1", source)
+        assertThrows(CommandSyntaxException::class.java) {
+            dispatcher.execute("state add global score text", source)
+        }
+        assertThrows(CommandSyntaxException::class.java) {
+            dispatcher.execute("state sub global score text", source)
+        }
+    }
+
+    @Test
+    fun `state sub requires an existing list element`() {
+        val state = createStateManager()
+        val dispatcher = dispatcher(DebugToggleEvent(), state)
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        dispatcher.execute("state add global items apple", source)
+        assertThrows(CommandSyntaxException::class.java) {
+            dispatcher.execute("state sub global items pear", source)
+        }
+        assertThrows(CommandSyntaxException::class.java) {
+            dispatcher.execute("state sub global missing apple", source)
+        }
+    }
+
+    @Test
+    fun `state size requires a list`() {
+        val state = createStateManager()
+        val dispatcher = dispatcher(DebugToggleEvent(), state)
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        dispatcher.execute("state set global score 1", source)
+        assertThrows(CommandSyntaxException::class.java) {
+            dispatcher.execute("state size global score", source)
+        }
+        assertThrows(CommandSyntaxException::class.java) {
+            dispatcher.execute("state size global missing", source)
+        }
+    }
+
+    @Test
+    fun `state add rejects numeric overflow`() {
+        val state = createStateManager()
+        val dispatcher = dispatcher(DebugToggleEvent(), state)
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        dispatcher.execute("state set global big 9223372036854775807", source)
+        assertThrows(CommandSyntaxException::class.java) {
+            dispatcher.execute("state add global big 1", source)
+        }
     }
 
     private fun createStateManager(): StateManager {

@@ -64,6 +64,8 @@ func TestParseErrors(t *testing.T) {
 		{"empty speaker", ": hello", "Speaker is empty"},
 		{"wait in click command", "Alice: hello [wait 20]", "wait cannot be used in a click command"},
 		{"flow command in inline command", "hello $expect a b$", "Flow command cannot be used in an inline command: expect a b"},
+		{"state set in inline command", "hello $state set key 1$", "Flow command cannot be used in an inline command: state set key 1"},
+		{"bare add in inline command", "hello $add key 1$", "Flow command cannot be used in an inline command: add key 1"},
 		{"negative wait", "[wait -1]", "Invalid wait timeout: -1"},
 		{"wait word", "[wait x]", "Invalid wait timeout: x"},
 		{"wait extra", "[wait 20 extra]", "Invalid wait timeout: 20 extra"},
@@ -171,10 +173,15 @@ func TestInlineCommand(t *testing.T) {
 }
 
 func TestInlineGetIsAllowed(t *testing.T) {
-	script := analyze("hello $get key$")
-	requireNoDiagnostics(t, script)
-	script = analyze("Alice: hello $st get key$")
-	requireNoDiagnostics(t, script)
+	for _, source := range []string{
+		"hello $get key$",
+		"Alice: hello $st get key$",
+		"hello $size key$",
+		"Alice: hello $state get key$",
+		"Alice: hello $state size key$",
+	} {
+		requireNoDiagnostics(t, analyze(source))
+	}
 }
 
 func TestClickCommands(t *testing.T) {
@@ -367,9 +374,9 @@ func TestDialogReferences(t *testing.T) {
 
 func TestStateKeys(t *testing.T) {
 	script := Analyze(
-		"[update score 1; update global stage \"true\"; update ratio 1.5]\n"+
-			"(score) Alice: hello [update visited true]\n"+
-			"Bob: inline $get score$ [update clickOnly 1.5; delete removed]\n",
+		"[set score 1; set global stage \"true\"; set ratio 1.5]\n"+
+			"(score) Alice: hello [set visited true]\n"+
+			"Bob: inline $get score$ [set clickOnly 1.5; del removed]\n",
 		"start",
 	)
 	expected := []StateKey{
@@ -415,22 +422,51 @@ func TestStateKeyTypes(t *testing.T) {
 		{`""`, StateKeyString},
 	}
 	for _, test := range tests {
-		if actual := classifyUpdateValue(test.value); actual != test.expected {
+		if actual := classifySetValue(test.value); actual != test.expected {
 			t.Fatalf("unexpected type for %q: %v", test.value, actual)
 		}
 	}
 }
 
 func TestStateKeysRequireValue(t *testing.T) {
-	script := Analyze("[update missing]", "start")
-	if len(script.StateKeys) != 0 {
+	for _, source := range []string{
+		"[set missing]",
+		"[state set missing]",
+		"[state add missing]",
+		"[state sub missing]",
+	} {
+		script := Analyze(source, "start")
+		if len(script.StateKeys) != 0 {
+			t.Fatalf("unexpected state keys %+v", script.StateKeys)
+		}
+	}
+	requireDiagnostic(t, Analyze("[set missing]", "start"), "set requires a value")
+}
+
+func TestStateKeysFromStateCommands(t *testing.T) {
+	script := Analyze(
+		"[state set alpha 1; state add beta true; state sub gamma 2; state del global delta; "+
+			"state get epsilon; state size zeta]",
+		"start",
+	)
+	expected := []StateKey{
+		{Name: "alpha", Type: StateKeyInteger},
+		{Name: "beta", Type: StateKeyUnknown},
+		{Name: "gamma", Type: StateKeyUnknown},
+		{Name: "delta", Global: true, Type: StateKeyUnknown},
+	}
+	if len(script.StateKeys) != len(expected) {
 		t.Fatalf("unexpected state keys %+v", script.StateKeys)
 	}
-	requireDiagnostic(t, script, "update requires a value")
+	for index, key := range expected {
+		if script.StateKeys[index] != key {
+			t.Fatalf("unexpected state key at %d: %+v", index, script.StateKeys[index])
+		}
+	}
 }
 
 func TestStateKeysSkipReservedKeys(t *testing.T) {
-	script := Analyze("[update dialogSuspended true; update ordinary 1; delete dialogScriptChecksum]", "start")
+	script := Analyze("[set dialogSuspended true; set ordinary 1; del dialogScriptChecksum]", "start")
 	if len(script.StateKeys) != 1 || script.StateKeys[0].Name != "ordinary" {
 		t.Fatalf("unexpected state keys %+v", script.StateKeys)
 	}
@@ -451,13 +487,22 @@ func TestFlowCommandArguments(t *testing.T) {
 		source  string
 		message string
 	}{
-		{"[update key]", "update requires a value"},
-		{"[update]", "update requires a key"},
+		{"[set key]", "set requires a value"},
+		{"[set]", "set requires a key"},
 		{"[get]", "get requires a key"},
 		{"[get a b]", "get accepts exactly one key"},
-		{"[delete global]", "delete requires a key"},
-		{"[update dialogStack 1]", "Key is reserved: dialogStack"},
-		{"[update bad/key 1]", "Invalid key name: bad/key"},
+		{"[del global]", "del requires a key"},
+		{"[set dialogStack 1]", "Key is reserved: dialogStack"},
+		{"[set bad/key 1]", "Invalid key name: bad/key"},
+		{"[add key]", "add requires a value"},
+		{"[sub key]", "sub requires a value"},
+		{"[size a b]", "size accepts exactly one key"},
+		{"[state]", "state requires a subcommand"},
+		{"[state unknown key]", "Unknown state command: unknown"},
+		{"[state set key]", "set requires a value"},
+		{"[state set]", "set requires a key"},
+		{"[state get a b]", "get accepts exactly one key"},
+		{"[state size]", "size requires a key"},
 		{"[check]", "check requires an expression"},
 		{"[return foo]", `return only accepts "all"`},
 		{"[return all extra]", `return only accepts "all"`},
@@ -466,14 +511,23 @@ func TestFlowCommandArguments(t *testing.T) {
 		requireDiagnostic(t, analyze(test.source), test.message)
 	}
 	for _, source := range []string{
-		"[update key value with spaces]",
-		"[update global visits 1]",
+		"[set key value with spaces]",
+		"[set global visits 1]",
 		"[get global visits]",
-		"[delete key]",
+		"[del key]",
+		"[add key value with spaces]",
+		"[sub global visits 1]",
+		"[size global visits]",
+		"[state set key value with spaces]",
+		"[state add global visits 1]",
+		"[state sub visits 1]",
+		"[state del key]",
+		"[state get visits]",
+		"[state size visits]",
 		"[check flag == false]",
 		"[return]",
 		"[return all]",
-		"[update key-name +1]",
+		"[set key-name +1]",
 	} {
 		requireNoDiagnostics(t, analyze(source))
 	}
@@ -491,7 +545,7 @@ func TestTokenLayout(t *testing.T) {
 		"# header",
 		"--- ChapterOne",
 		"(flag && count > 1) Alice: &cred text $get key$ [say hi] @a # note",
-		"[update global visits 1]",
+		"[set global visits 1]",
 		"[expect ChapterOne decorated:mixed]",
 		"Alice: plain text",
 	}, "\n")
@@ -537,6 +591,22 @@ func TestHighlightTokens(t *testing.T) {
 		}},
 		{"Alice: Tom & Jerry &z", []string{"property:Alice", "operator::", "string:Tom & Jerry &z"}},
 		{"[wait 20]", []string{"operator:[", "keyword:wait", "number:20", "operator:]"}},
+		{"[state set global key 1]", []string{
+			"operator:[", "keyword:state", "keyword:set", "keyword:global", "property:key", "string:1", "operator:]",
+		}},
+		{"[state add key value]", []string{
+			"operator:[", "keyword:state", "keyword:add", "property:key", "string:value", "operator:]",
+		}},
+		{"[state get key]", []string{
+			"operator:[", "keyword:state", "keyword:get", "property:key", "operator:]",
+		}},
+		{"[state size global key]", []string{
+			"operator:[", "keyword:state", "keyword:size", "keyword:global", "property:key", "operator:]",
+		}},
+		{"Alice: $state get key$", []string{
+			"property:Alice", "operator::",
+			"operator:$", "keyword:state", "keyword:get", "property:key", "operator:$",
+		}},
 	}
 	for _, test := range tests {
 		script := analyze(test.source)

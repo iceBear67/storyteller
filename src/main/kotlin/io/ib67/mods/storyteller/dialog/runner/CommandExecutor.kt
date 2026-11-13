@@ -111,12 +111,18 @@ class CommandExecutor {
         val prefixTrimmed = Commands.trimOptionalPrefix(command)
         val trimmed = prefixTrimmed.trimStart()
         val firstWord = trimmed.takeWhile { !it.isWhitespace() }
-        val normalized = if (firstWord in FLOW_COMMAND_NAMES) "st $trimmed" else prefixTrimmed
+        val normalized = when (firstWord) {
+            in ST_COMMAND_NAMES -> "st $trimmed"
+            in STATE_COMMAND_NAMES -> "state $trimmed"
+            else -> prefixTrimmed
+        }
         dispatcher.execute(dispatcher.parse(normalized, source))
     }
 }
 
-private val FLOW_COMMAND_NAMES = setOf("expect", "check", "update", "get", "goto", "delete", "return")
+private val ST_COMMAND_NAMES = setOf("expect", "check", "goto", "return")
+
+private val STATE_COMMAND_NAMES = setOf("set", "get", "del", "add", "sub", "size")
 
 private class CapturingCommandSource : CommandSource {
 

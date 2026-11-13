@@ -10,22 +10,43 @@ import (
 var flowKeywords = map[string]struct{}{
 	"expect": {},
 	"check":  {},
-	"update": {},
+	"set":    {},
 	"goto":   {},
-	"delete": {},
+	"del":    {},
 	"return": {},
 	"wait":   {},
+	"add":    {},
+	"sub":    {},
 }
 
 var scriptCommands = map[string]struct{}{
 	"expect": {},
 	"check":  {},
-	"update": {},
+	"set":    {},
 	"goto":   {},
 	"get":    {},
-	"delete": {},
+	"del":    {},
+	"add":    {},
+	"sub":    {},
+	"size":   {},
 	"return": {},
 	"wait":   {},
+}
+
+var stateCommands = map[string]struct{}{
+	"set":  {},
+	"get":  {},
+	"del":  {},
+	"add":  {},
+	"sub":  {},
+	"size": {},
+}
+
+var stateInlineForbidden = map[string]struct{}{
+	"set": {},
+	"del": {},
+	"add": {},
+	"sub": {},
 }
 
 var reservedKeys = map[string]struct{}{
@@ -43,11 +64,11 @@ const (
 )
 
 var (
-	updateIntegerPattern = regexp.MustCompile(`^[+-]?[0-9]+$`)
-	updateDecimalPattern = regexp.MustCompile(`^[+-]?(?:(?:[0-9]+\.[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+)$`)
+	setIntegerPattern = regexp.MustCompile(`^[+-]?[0-9]+$`)
+	setDecimalPattern = regexp.MustCompile(`^[+-]?(?:(?:[0-9]+\.[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+)$`)
 )
 
-func classifyUpdateValue(text string) StateKeyType {
+func classifySetValue(text string) StateKeyType {
 	trimmed := strings.TrimSpace(text)
 	if len(trimmed) >= 2 {
 		first := trimmed[0]
@@ -59,9 +80,9 @@ func classifyUpdateValue(text string) StateKeyType {
 	switch {
 	case trimmed == "true" || trimmed == "false":
 		return StateKeyBoolean
-	case updateIntegerPattern.MatchString(trimmed):
+	case setIntegerPattern.MatchString(trimmed):
 		return StateKeyInteger
-	case updateDecimalPattern.MatchString(trimmed):
+	case setDecimalPattern.MatchString(trimmed):
 		return StateKeyDecimal
 	default:
 		return StateKeyString
@@ -134,68 +155,93 @@ func (s *Script) checkCommands(line int, commands []Command, context commandCont
 func (s *Script) checkCommand(line int, command Command, context commandContext) {
 	raw := s.Lines[line].Text
 	keyword := spanText(raw, command.FirstWord)
+	if keyword == "state" {
+		s.checkStateCommand(line, command, context)
+		return
+	}
 	if _, ok := scriptCommands[keyword]; !ok {
 		return
 	}
-	if context == contextInlineCommand && keyword != "get" {
+	if context == contextInlineCommand && keyword != "get" && keyword != "size" {
 		return
 	}
-	s.checkFlowCommand(line, command, keyword)
+	s.checkFlowCommand(line, command, keyword, 1)
 }
 
-func (s *Script) checkFlowCommand(line int, command Command, keyword string) {
+func (s *Script) checkStateCommand(line int, command Command, context commandContext) {
+	raw := s.Lines[line].Text
+	words := wordSpans(raw, command.Span)
+	if len(words) < 2 {
+		s.addDiagnostic(line, command.Span, SeverityError, "state requires a subcommand")
+		return
+	}
+	subcommand := spanText(raw, words[1])
+	if _, ok := stateCommands[subcommand]; !ok {
+		s.addDiagnostic(line, words[1], SeverityError, "Unknown state command: "+subcommand)
+		return
+	}
+	if context == contextInlineCommand {
+		if _, forbidden := stateInlineForbidden[subcommand]; forbidden {
+			return
+		}
+	}
+	s.checkFlowCommand(line, command, subcommand, 2)
+}
+
+func (s *Script) checkFlowCommand(line int, command Command, keyword string, start int) {
 	raw := s.Lines[line].Text
 	words := wordSpans(raw, command.Span)
 	switch keyword {
 	case "expect":
-		if len(words) < 2 {
+		if len(words) <= start {
 			s.addDiagnostic(line, command.Span, SeverityError,
 				"expect requires at least one dialog reference")
 			return
 		}
-		for _, word := range words[1:] {
+		for _, word := range words[start:] {
 			s.checkDialogRef(line, word)
 		}
 	case "goto":
-		if len(words) < 2 {
+		if len(words) <= start {
 			s.addDiagnostic(line, command.Span, SeverityError,
 				"goto requires a dialog reference")
 			return
 		}
-		if len(words) > 2 {
-			s.addDiagnostic(line, Span{Start: words[2].Start, End: words[len(words)-1].End}, SeverityError,
+		if len(words) > start+1 {
+			s.addDiagnostic(line, Span{Start: words[start+1].Start, End: words[len(words)-1].End}, SeverityError,
 				"goto accepts exactly one dialog reference")
 			return
 		}
-		s.checkDialogRef(line, words[1])
-	case "update":
-		index := 1
+		s.checkDialogRef(line, words[start])
+	case "set", "add", "sub":
+		index := start
 		global := false
 		if index < len(words) && spanText(raw, words[index]) == "global" {
 			global = true
 			index++
 		}
 		if index >= len(words) {
-			s.addDiagnostic(line, command.Span, SeverityError, "update requires a key")
+			s.addDiagnostic(line, command.Span, SeverityError, keyword+" requires a key")
 			return
 		}
 		keySpan := words[index]
 		s.checkKey(line, keySpan)
 		valueSpan := trimSpan(raw, Span{Start: keySpan.End, End: command.Span.End})
 		if valueSpan.IsEmpty() {
-			s.addDiagnostic(line, command.Span, SeverityError, "update requires a value")
+			s.addDiagnostic(line, command.Span, SeverityError, keyword+" requires a value")
 			return
 		}
 		keyName := spanText(raw, keySpan)
-		if _, reserved := reservedKeys[keyName]; !reserved {
-			s.StateKeys = append(s.StateKeys, StateKey{
-				Name:   keyName,
-				Global: global,
-				Type:   classifyUpdateValue(spanText(raw, valueSpan)),
-			})
+		if _, reserved := reservedKeys[keyName]; reserved {
+			return
 		}
-	case "get", "delete":
-		index := 1
+		stateType := StateKeyUnknown
+		if keyword == "set" {
+			stateType = classifySetValue(spanText(raw, valueSpan))
+		}
+		s.StateKeys = append(s.StateKeys, StateKey{Name: keyName, Global: global, Type: stateType})
+	case "get", "del", "size":
+		index := start
 		global := false
 		if index < len(words) && spanText(raw, words[index]) == "global" {
 			global = true
@@ -212,26 +258,26 @@ func (s *Script) checkFlowCommand(line int, command Command, keyword string) {
 				keyword+" accepts exactly one key")
 			return
 		}
-		if keyword == "delete" {
+		if keyword == "del" {
 			keyName := spanText(raw, keySpan)
 			if _, reserved := reservedKeys[keyName]; !reserved {
 				s.StateKeys = append(s.StateKeys, StateKey{Name: keyName, Global: global, Type: StateKeyUnknown})
 			}
 		}
 	case "check":
-		if len(words) < 2 {
+		if len(words) <= start {
 			s.addDiagnostic(line, command.Span, SeverityError, "check requires an expression")
 		}
 	case "return":
-		if len(words) > 2 {
-			s.addDiagnostic(line, Span{Start: words[2].Start, End: words[len(words)-1].End}, SeverityError,
+		if len(words) > start+1 {
+			s.addDiagnostic(line, Span{Start: words[start+1].Start, End: words[len(words)-1].End}, SeverityError,
 				`return only accepts "all"`)
 			return
 		}
-		if len(words) == 2 {
-			argument := spanText(raw, words[1])
+		if len(words) == start+1 {
+			argument := spanText(raw, words[start])
 			if argument != "all" {
-				s.addDiagnostic(line, words[1], SeverityError, `return only accepts "all"`)
+				s.addDiagnostic(line, words[start], SeverityError, `return only accepts "all"`)
 			}
 		}
 	}

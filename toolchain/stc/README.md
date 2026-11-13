@@ -140,7 +140,7 @@ vim.lsp.enable("storyteller_dialog")
 
 JetBrains 编辑器可以通过 LSP4IJ 添加语言服务器，命令填写可执行文件的绝对路径，文件关联使用 `data/*/dialog/**/*.txt` 这样的通配模式。
 
-VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录的 `.vscode` 已经配置好启动方式，打开仓库根目录后按 F5，新窗口会打开 `testpack/`。扩展通过 `storyteller.stcPath` 设置或 `PATH` 查找 `stc`，文档格式化通过同一个可执行文件的 `stc fmt -` 完成。条件表达式的 JavaScript 诊断由 `editor.lintCondition` 或 VS Code 设置 `storyteller.editor.lintCondition` 控制，缺省开启。扩展按标准目录布局注册 `data/*/dialog/*.txt`；`pack.dataDirectory` 指向其他目录时，需要在编辑器里手动把这些文件关联到 `storyteller-dialog` 语言。条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务提供。扩展把条件放进带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文件，TypeScript 专属的断言与类型标注会作为语法错误报告；状态键来自 `storyteller.stateSymbols` 命令读取的项目里 `update` 命令。
+VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录的 `.vscode` 已经配置好启动方式，打开仓库根目录后按 F5，新窗口会打开 `testpack/`。扩展通过 `storyteller.stcPath` 设置或 `PATH` 查找 `stc`，文档格式化通过同一个可执行文件的 `stc fmt -` 完成。条件表达式的 JavaScript 诊断由 `editor.lintCondition` 或 VS Code 设置 `storyteller.editor.lintCondition` 控制，缺省开启。扩展按标准目录布局注册 `data/*/dialog/*.txt`；`pack.dataDirectory` 指向其他目录时，需要在编辑器里手动把这些文件关联到 `storyteller-dialog` 语言。条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务提供。扩展把条件放进带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文件，TypeScript 专属的断言与类型标注会作为语法错误报告；状态键来自 `storyteller.stateSymbols` 命令读取的项目里 `set`、`add`、`sub`、`del` 命令。
 
 ## 高亮
 
@@ -172,7 +172,7 @@ VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录
 
 ## 状态键查询
 
-VS Code 扩展通过 `workspace/executeCommand` 调用 `storyteller.stateSymbols`，参数是当前脚本的 URI。服务器从该脚本所在工作区的数据包目录遍历全部命名空间，收集所有 `update [global] 键名 值` 与 `delete [global] 键名` 的目标，按脚本出现顺序合并后返回：
+VS Code 扩展通过 `workspace/executeCommand` 调用 `storyteller.stateSymbols`，参数是当前脚本的 URI。服务器从该脚本所在工作区的数据包目录遍历全部命名空间，收集所有 `set [global] 键名 值`、`add`、`sub`、`del` 命令及其 `state` 形式的目标，按脚本出现顺序合并后返回：
 
 ```json
 {
@@ -188,7 +188,7 @@ VS Code 扩展通过 `workspace/executeCommand` 调用 `storyteller.stateSymbols
 }
 ```
 
-类型按运行时 `update` 的取值规则推断：先去掉首尾空白与成对的单引号或双引号，`true`、`false` 为布尔类型，整数与小数都写成 `number`，其余文本为字符串类型。同一键出现整数与小数时仍为 `number`；出现不同种类时使用 `any`。只被 `delete`、从未被 `update` 的键也使用 `any`。扩展把玩家键声明为条件作用域内的变量，把全局键声明为 `global` 对象的属性，悬停与补全详情会显示推断出的类型。命令读取已打开文档的内容，未保存的修改同样会被收集。
+类型按运行时 `set` 的取值规则推断：先去掉首尾空白与成对的单引号或双引号，`true`、`false` 为布尔类型，整数与小数都写成 `number`，其余文本为字符串类型。同一键出现整数与小数时仍为 `number`；出现不同种类时使用 `any`。只被 `add`、`sub`、`del` 使用、从未被 `set` 的键也使用 `any`；`get` 与 `size` 不贡献键名。扩展把玩家键声明为条件作用域内的变量，把全局键声明为 `global` 对象的属性，悬停与补全详情会显示推断出的类型。命令读取已打开文档的内容，未保存的修改同样会被收集。
 
 ## 检查
 

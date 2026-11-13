@@ -62,6 +62,6 @@ npm test
 
 扩展向 VS Code 任务系统注册 `storyteller.watch` 任务，在工作区文件夹中运行 `stc build --watch`；`build.watch.outputWorldDir` 未配置时弹出警告通知，通知中的 `Select World` 动作调用世界选择命令。世界选择命令从 Storyteller 调试广播中选择本地世界，并把相对路径写入该工作区的 `.stc/overrides.json`。
 
-条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，语言服务器只标记条件括号。条件表达式的补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务处理：扩展把脚本转换成带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文档，并通过 `workspace/executeCommand` 调用 `storyteller.stateSymbols` 取得状态键。条件按 JavaScript 解析，TypeScript 专属的断言、类型标注等写法会作为语法错误报告。状态键来自工作区全部 `update [global] 键名 值` 与 `delete [global] 键名` 命令，只按是否出现收集，不分析先后顺序与分支。类型按运行时取值规则推断：布尔、整数、小数、字符串；整数与小数都写成 TypeScript 的 `number`，同一键出现不同种类或只被 `delete` 时使用 `any`。
+条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，语言服务器只标记条件括号。条件表达式的补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务处理：扩展把脚本转换成带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文档，并通过 `workspace/executeCommand` 调用 `storyteller.stateSymbols` 取得状态键。条件按 JavaScript 解析，TypeScript 专属的断言、类型标注等写法会作为语法错误报告。状态键来自工作区全部 `set [global] 键名 值`、`add`、`sub`、`del` 命令及其 `state` 形式，只按是否出现收集，不分析先后顺序与分支。类型按运行时取值规则推断：布尔、整数、小数、字符串；整数与小数都写成 TypeScript 的 `number`，同一键出现不同种类或只被 `add`、`sub`、`del` 使用时使用 `any`；`get` 与 `size` 不贡献键名。
 
 `editor.lintCondition` 控制 VS Code 扩展对条件表达式的 JavaScript 诊断，缺省为 `true`。VS Code 设置 `storyteller.editor.lintCondition` 的优先级从高到低为工作区文件夹值、工作区值、项目配置、用户值、缺省值；项目配置没有这个键时用户值才会生效。扩展按同样的查找与合并规则读取项目配置。关闭诊断后补全与悬停仍然可用。

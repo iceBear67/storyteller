@@ -47,8 +47,8 @@ class DialogParserTest {
                 A: says some kitten words
                 B: says some dragon swear words
                 Some inner voice from nowhere
-                (possible condition), choice one, some voice [update B 1; goto dialog_b]
-                choice two, another voice [update C 1; goto dialog_c]
+                (possible condition), choice one, some voice [set B 1; goto dialog_b]
+                choice two, another voice [set C 1; goto dialog_c]
 
                 [expect dialog_b dialog_c] # a special command: the player may only enter these two dialogs next
 
@@ -615,6 +615,67 @@ class DialogParserTest {
             ),
             action.text,
         )
+    }
+
+    @Test
+    fun `state get in an inline command is parsed`() {
+        val action = parseDialogue($$"hello $state get key$")
+        assertEquals(
+            listOf(
+                TextSegment.Literal("hello "),
+                TextSegment.InlineCommand(listOf("state get key")),
+            ),
+            action.text,
+        )
+    }
+
+    @Test
+    fun `state size in an inline command is parsed`() {
+        val action = parseDialogue($$"hello $state size key$")
+        assertEquals(
+            listOf(
+                TextSegment.Literal("hello "),
+                TextSegment.InlineCommand(listOf("state size key")),
+            ),
+            action.text,
+        )
+    }
+
+    @Test
+    fun `state set in an inline command is rejected`() {
+        assertThrows(DialogParseException::class.java) {
+            parser.parse($$"Alice: hello $state set key 1$")
+        }
+    }
+
+    @Test
+    fun `state del in an inline command is rejected`() {
+        assertThrows(DialogParseException::class.java) {
+            parser.parse($$"Alice: hello $state del key$")
+        }
+    }
+
+    @Test
+    fun `state add in an inline command is rejected`() {
+        assertThrows(DialogParseException::class.java) {
+            parser.parse($$"Alice: hello $state add key 1$")
+        }
+    }
+
+    @Test
+    fun `state sub in an inline command is rejected`() {
+        assertThrows(DialogParseException::class.java) {
+            parser.parse($$"Alice: hello $state sub key 1$")
+        }
+    }
+
+    @Test
+    fun `bare state write commands in an inline command are rejected`() {
+        for (command in listOf("set key 1", "del key", "add key 1", "sub key 1")) {
+            assertThrows(DialogParseException::class.java) {
+                parser.parse("Alice: hello \$$command\$")
+            }
+        }
     }
 
     @Test

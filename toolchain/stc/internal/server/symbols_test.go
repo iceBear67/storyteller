@@ -25,15 +25,16 @@ func TestStateSymbols(t *testing.T) {
 		}
 		return path
 	}
-	sourcePath := writeScript("alpha", "start.txt", "[update score 1; update global stage 2; update flag true; update name hello]")
-	writeScript("beta", "quest.txt", "[update score 3.5; update visited true; update flag \"text\"; delete removed; delete global gone]")
+	sourcePath := writeScript("alpha", "start.txt", "[set score 1; set global stage 2; set flag true; set name hello]")
+	writeScript("beta", "quest.txt", "[set score 3.5; set visited true; set flag \"text\"; del removed; del global gone; "+
+		"state add extra 1; state sub extra 2; state del global legacy; state get query; state size query]")
 
 	s := New()
 	handler := s.Handler()
 	send(t, handler, "initialize", `{"capabilities":{}}`)
 	sourceURI := fileURI(sourcePath)
 	openDocument(t, handler, sourceURI,
-		"[update score 1; update global stage 2; update flag true; update name hello; update fresh 5]")
+		"[set score 1; set global stage 2; set flag true; set name hello; state set fresh 5]")
 
 	raw := send(t, handler, "workspace/executeCommand", fmt.Sprintf(
 		`{"command":"storyteller.stateSymbols","arguments":[%q]}`, sourceURI,
@@ -42,10 +43,10 @@ func TestStateSymbols(t *testing.T) {
 	if !ok {
 		t.Fatalf("unexpected state symbols result %T", raw)
 	}
-	if actual := symbolTypes(result.Player); actual != "flag:any,fresh:number,name:string,removed:any,score:number,visited:boolean" {
+	if actual := symbolTypes(result.Player); actual != "extra:any,flag:any,fresh:number,name:string,removed:any,score:number,visited:boolean" {
 		t.Fatalf("unexpected player symbols %s", actual)
 	}
-	if actual := symbolTypes(result.Global); actual != "gone:any,stage:number" {
+	if actual := symbolTypes(result.Global); actual != "gone:any,legacy:any,stage:number" {
 		t.Fatalf("unexpected global symbols %s", actual)
 	}
 }
@@ -58,14 +59,14 @@ func TestStateSymbolsWithConfiguredDataDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	sourcePath := filepath.Join(dialogDir, "start.txt")
-	if err := os.WriteFile(sourcePath, []byte("[update score 1; update global stage 2]"), 0o644); err != nil {
+	if err := os.WriteFile(sourcePath, []byte("[set score 1; set global stage 2]"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	s := New()
 	handler := s.Handler()
 	send(t, handler, "initialize", `{"capabilities":{}}`)
 	sourceURI := fileURI(sourcePath)
-	openDocument(t, handler, sourceURI, "[update score 1; update global stage 2]")
+	openDocument(t, handler, sourceURI, "[set score 1; set global stage 2]")
 
 	raw := send(t, handler, "workspace/executeCommand", fmt.Sprintf(
 		`{"command":"storyteller.stateSymbols","arguments":[%q]}`, sourceURI,

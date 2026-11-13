@@ -46,7 +46,7 @@ Bob: 我叫 Bob，是这里的村长。
 ```text
 --- offer
 (quest_done == true) Bob: 你从瞭望塔回来了！
-(quest_done == true && quest_rewarded != true) [update quest_rewarded true; give @s diamond 1]
+(quest_done == true && quest_rewarded != true) [set quest_rewarded true; give @s diamond 1]
 (quest_done == true && quest_rewarded != true) Bob: 这颗钻石是村里的谢礼，收下吧。
 (quest_done == true && quest_rewarded == true) Bob: 你为村子做的事，大家都记着。
 (quest_done == true) [tellraw @a[st_predicate="quest_accepted == true && quest_done == true"] {"text":"(公告)瞭望塔的调查完成了。"}]
@@ -55,8 +55,8 @@ Bob: 我叫 Bob，是这里的村长。
 (quest_done != true && quest_accepted == true) [return]
 (quest_accepted == false) Bob: 上次说的那件事，再考虑考虑？
 (quest_accepted == null) Bob: 东边瞭望塔的守卫好几天没消息了，能替我去看一眼吗？
-(quest_accepted == null) &f▶ 婉拒 [update quest_accepted false; goto quest:rejected]
-(quest_accepted != true) &f▶ 接受 [update quest_accepted true; goto quest:accepted]
+(quest_accepted == null) &f▶ 婉拒 [set quest_accepted false; goto quest:rejected]
+(quest_accepted != true) &f▶ 接受 [set quest_accepted true; goto quest:accepted]
 
 --- accepted
 Bob: 太好了！瞭望塔在村子东南的高地上。
@@ -89,7 +89,7 @@ Bob: 也罢，等你想清楚了再来找我。
 依次验证：选择「婉拒」后重新 `goto quest:offer` 看劝说分支；选择「接受」后设置 `quest_done` 再看复命分支：
 
 ```text
-/st update quest_done true
+/state set quest_done true
 /st goto quest:offer
 ```
 
@@ -121,10 +121,10 @@ Bob: 也罢，等你想清楚了再来找我。
 ### 瞭望塔：调查点
 
 ```text
-/summon storyteller:collision_trigger 120 70 -80 {x1:-2.0d,y1:0.0d,z1:-2.0d,x2:2.0d,y2:3.0d,z2:2.0d,enter:"check quest_accepted == true; check quest_done == null; update quest_done true; tellraw @s {\"text\":\"你查看了瞭望塔的四周。\"}",leave:""}
+/summon storyteller:collision_trigger 120 70 -80 {x1:-2.0d,y1:0.0d,z1:-2.0d,x2:2.0d,y2:3.0d,z2:2.0d,enter:"check quest_accepted == true; check quest_done == null; set quest_done true; tellraw @s {\"text\":\"你查看了瞭望塔的四周。\"}",leave:""}
 ```
 
-两个 `check` 连用：只有接了委托且还没调查过的玩家才会推进任务。`update` 写入完成状态，`tellraw` 给玩家一句反馈。
+两个 `check` 连用：只有接了委托且还没调查过的玩家才会推进任务。`set` 写入完成状态，`tellraw` 给玩家一句反馈。
 
 ## 全流程验证
 
@@ -155,6 +155,6 @@ Bob: 也罢，等你想清楚了再来找我。
 这条任务线可以直接加长：
 
 - 在 `accepted` 之后加一个「寻找物品」环节：放一个 `block_trigger`，破坏指定方块写入新状态键；
-- 用 `update global dialogIntervalTicks` 调整紧急桥段的节奏；
+- 用 `set global dialogIntervalTicks` 调整紧急桥段的节奏；
 - 用 `expect` 把一段剧情锁死在指定的几个对话里；
 - 复命后 `goto` 一段收尾对话，把任务串成章节。

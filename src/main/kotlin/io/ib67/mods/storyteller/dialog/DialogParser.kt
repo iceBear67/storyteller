@@ -14,7 +14,9 @@ private const val INLINE_COMMAND_DELIMITER = '$'
 private const val COLOR_CODES = "0123456789abcdefklmnorABCDEFKLMNOR"
 private const val COMMAND_SEPARATOR = ';'
 internal const val WAIT_COMMAND = "wait"
-private val FLOW_KEYWORDS = setOf("expect", "check", "update", "goto", "delete", "return", "wait")
+private val FLOW_KEYWORDS = setOf("expect", "check", "set", "goto", "del", "return", "wait", "add", "sub")
+
+private val STATE_INLINE_FORBIDDEN = setOf("set", "del", "add", "sub")
 
 /**
  * 对话脚本文法
@@ -131,21 +133,26 @@ private val FLOW_KEYWORDS = setOf("expect", "check", "update", "goto", "delete",
  * 加载失败。修饰符不参与执行。
  *
  * 选择器随命令动作一起保存。执行时用选择器查找实体，对每个匹配的实体以该
- * 实体作为执行者运行整条命令序列。六个脚本命令交给 Brigadier 的命令注册表
- * 处理，选择器对匹配到的玩家逐个生效，匹配到非玩家实体时命令报错。
+ * 实体作为执行者运行整条命令序列。脚本命令交给 Brigadier 的命令注册表处理，
+ * 选择器对匹配到的玩家逐个生效，匹配到非玩家实体时命令报错。
  *
  * ## 脚本命令
  *
- * 七个脚本命令写在命令序列里，名字是 expect、check、update、get、goto、delete、
- * return。执行前会在裸写的命令名之前加上 `st `，交给已注册的 Minecraft 命令。
+ * 脚本命令写在命令序列里。执行前会在裸写的 `expect`、`check`、`goto`、`return`
+ * 之前加上 `st `，在裸写的 `set`、`get`、`del`、`add`、`sub`、`size` 之前加上
+ * `state `，交给已注册的 Minecraft 命令。也可以直接写 `state set ...` 这样的
+ * 完整形式。
  *
  * ```
  * 脚本命令 ::= "expect" 引用 { 引用 }
  *            | "check" 表达式
- *            | "update" [ "global" ] 键名 值
+ *            | "set" [ "global" ] 键名 值
  *            | "get" [ "global" ] 键名
  *            | "goto" 引用
- *            | "delete" [ "global" ] 键名
+ *            | "del" [ "global" ] 键名
+ *            | "add" [ "global" ] 键名 值
+ *            | "sub" [ "global" ] 键名 值
+ *            | "size" [ "global" ] 键名
  *            | "return" [ "all" ]
  * 引用     ::= [ 脚本名 ":" ] 对话名
  * ```
@@ -161,19 +168,23 @@ private val FLOW_KEYWORDS = setOf("expect", "check", "update", "goto", "delete",
  * 执行机会，后处理时会被截断。裸 return 保留给脚本命令，原版 return 需要写成
  * minecraft:return 或放在 execute ... run 之后。
  *
- * update 写入玩家状态或全局状态，首参数为 global 时写全局状态。值取键名之后
+ * set 写入玩家状态或全局状态，首参数为 global 时写全局状态。值取键名之后
  * 的全部文本，可以包含空格与分号；首尾成对的引号会被去掉，然后 true/false
  * 解析为布尔，整数解析为 Int 或 Long，小数解析为 Double，其余解析为字符串。
  * get 读取对应的值并作为文本发给命令来源；放在内联命令里时可以嵌入对白文本。
- * delete 删除对应的键值对，键名不存在时忽略。update、get 与 delete 拒绝
- * dialogStack 键名。
+ * del 删除对应的键值对，键名不存在时忽略。set、get、del、add、sub 与 size
+ * 拒绝 dialogStack 键名。
+ *
+ * add 在数字上做加法，在列表末尾追加一个元素，键名不存在时创建只包含该值的
+ * 列表。sub 在数字上做减法，从列表中删除第一个与参数相等的元素。size 把列表
+ * 的大小发给命令来源。整数运算的结果写回整数，任一侧为小数时写回 Double。
  *
  * wait 是动作关键字，不是 Minecraft 命令。它可以和别的命令写在同一个命令
  * 序列里，后处理阶段的 WaitActionPass 会把它拆成独立的 WaitAction。wait 后面可以跟一个非负整数，
  * 表示挂起的游戏刻数；省略时永久挂起。拆分后的动作各自保留原条件，wait 之后
  * 的命令会在 wait 完成后再等待一个动作间隔。wait 不能出现在点击命令里；
- * expect、check、update、goto、delete、return 与 wait 不能出现在内联命令里，get 可以
- * 出现在内联命令里。
+ * expect、check、set、goto、del、return、add、sub 与 wait 不能出现在内联命令里，
+ * get 与 size 可以出现在内联命令里。
  *
  * ## 后处理
  *
@@ -539,6 +550,13 @@ class DialogParser(
 
     private fun rejectFlowCommands(lineNumber: Int, commands: List<String>) {
         for (command in commands) {
+            val first = firstWord(command)
+            if (first == "state") {
+                if (stateWord(command) in STATE_INLINE_FORBIDDEN) {
+                    throw DialogParseException(lineNumber, "Flow command cannot be used in an inline command: $command")
+                }
+                continue
+            }
             if (flowWord(command) in FLOW_KEYWORDS) {
                 throw DialogParseException(lineNumber, "Flow command cannot be used in an inline command: $command")
             }
@@ -589,6 +607,15 @@ internal fun flowWord(command: String): String {
     val first = trimmed.takeWhile { !it.isWhitespace() }
     if (first != "st") {
         return first
+    }
+    return trimmed.substring(first.length).trimStart().takeWhile { !it.isWhitespace() }
+}
+
+private fun stateWord(command: String): String {
+    val trimmed = command.trim()
+    val first = trimmed.takeWhile { !it.isWhitespace() }
+    if (first != "state") {
+        return ""
     }
     return trimmed.substring(first.length).trimStart().takeWhile { !it.isWhitespace() }
 }

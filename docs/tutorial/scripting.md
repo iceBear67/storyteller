@@ -42,7 +42,7 @@ Bob: 一共 \$5。
 先用聊天栏设一个状态（需要管理员权限）：
 
 ```text
-/st update name 史蒂夫
+/state set name 史蒂夫
 ```
 
 然后写进对白：
@@ -51,7 +51,7 @@ Bob: 一共 \$5。
 Bob: 你好，$get name$！一路辛苦了。
 ```
 
-`$` 与 `$` 之间不能为空。流程命令（`expect`、`check`、`update`、`goto`、`delete`、`return`、`wait`）不能写进内联命令，`get` 可以。
+`$` 与 `$` 之间不能为空。流程命令（`expect`、`check`、`goto`、`return`、`wait`）与写入状态的命令（`set`、`del`、`add`、`sub`）不能写进内联命令，`get` 与 `size` 可以。
 
 ### 观众
 
@@ -184,19 +184,31 @@ Bob: 愿意接下这个委托吗？
 
 ### 读写状态
 
-状态是键值对，分玩家状态与全局状态两种。脚本命令 `update`、`get`、`delete` 负责读写：
+状态是键值对，分玩家状态与全局状态两种。状态命令 `set`、`get`、`del`、`add`、`sub`、`size` 负责读写：
 
 ```text
 Bob: 那就这么说定了。
-[update quest_accepted true]
+[set quest_accepted true]
 Bob: 我等你回来。
 ```
 
-- `update 键 值` 写入当前玩家的状态；`update global 键 值` 写入全局状态；
+- `set 键 值` 写入当前玩家的状态；`set global 键 值` 写入全局状态；
 - 值是键名之后的全部文本，可以包含空格；要写字面分号用 `\;`；首尾成对的引号会被去掉；
 - 值按字面量解析：`true` / `false` 是布尔，整数与小数是数字，其余是字符串；
 - `get 键` 把值作为文本发给玩家，放在内联命令里可以拼进对白；
-- `delete 键` 删除键值对，键不存在时忽略。
+- `del 键` 删除键值对，键不存在时忽略。
+
+列表用 `add`、`sub`、`size` 操作：
+
+```text
+[add evidence letter]
+[add evidence knife]
+[add evidence letter]
+Bob: 你收集了 $size evidence$ 件证据。
+[sub evidence letter]
+```
+
+`add` 在键名不存在时创建列表，之后向末尾追加元素；`sub` 删除第一个匹配的元素；`size` 读出列表长度。对数字使用 `add`、`sub` 时按加减法计算，例如 `[set coins 10; add coins 5; sub coins 3]` 得到 12。
 
 `dialogStack`、`dialogScriptChecksum`、`dialogSuspended` 是内部键，不能读写。
 
@@ -224,7 +236,7 @@ Bob: 我等你回来。
 全局状态对全部玩家共享。除了存放剧情进度，还有一个内置键控制对话节奏：`dialogIntervalTicks` 是两个动作之间的间隔游戏刻数，默认 1。压入对话时读取当时的值：
 
 ```text
-[update global dialogIntervalTicks 2]
+[set global dialogIntervalTicks 2]
 ```
 
 这之后进入的对话会以 2 游戏刻的间隔推进。改成 0 可以让对白连续播放。
@@ -244,8 +256,8 @@ Bob: 我等你回来。
 (quest_accepted == true) Bob: 任务办得怎么样了？
 (quest_accepted == false) Bob: 上次你不是拒绝了吗？再考虑考虑？
 (quest_accepted != true && quest_accepted != false) Bob: 愿意接下这个委托吗？
-&f▶ 接受 [update quest_accepted true; goto quest:accepted]
-&f▶ 婉拒 [update quest_accepted false; goto quest:rejected]
+&f▶ 接受 [set quest_accepted true; goto quest:accepted]
+&f▶ 婉拒 [set quest_accepted false; goto quest:rejected]
 [expect accepted rejected]
 [wait]
 ```

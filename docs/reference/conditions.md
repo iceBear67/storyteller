@@ -59,7 +59,7 @@ quest_accepted == null
 | 列表 | 数组 |
 | 字符串键映射 | 对象 |
 
-`update` 写入的值是布尔、数字或字符串；列表与映射出现在手工编辑的存档里。
+`set` 写入的值是布尔、数字或字符串；列表可以由 `add` 创建与修改，映射出现在手工编辑的存档里。
 
 ## 出错行为
 
@@ -75,4 +75,4 @@ quest_accepted == null
 
 ## 编辑器支持
 
-VS Code 扩展把条件表达式交给内置的 TypeScript 语言服务处理：补全、悬停与诊断按 JavaScript 规则工作，状态键按 `update` 的用法推断类型并作为变量补全。详见[工具链](./toolchain.md)。
+VS Code 扩展把条件表达式交给内置的 TypeScript 语言服务处理：补全、悬停与诊断按 JavaScript 规则工作，状态键按 `set` 的用法推断类型并作为变量补全。详见[工具链](./toolchain.md)。

@@ -113,10 +113,12 @@ func highlightCommands(raw string, commands []Command) []Token {
 
 func highlightCommand(raw string, command Command) []Token {
 	firstWord := spanText(raw, command.FirstWord)
-	keyword := firstWord
-	if _, ok := scriptCommands[keyword]; ok {
+	if firstWord == "state" {
+		return highlightStateCommand(raw, command)
+	}
+	if _, ok := scriptCommands[firstWord]; ok {
 		tokens := []Token{{Span: command.FirstWord, Type: TokenKeyword}}
-		return append(tokens, highlightFlowArguments(raw, command, keyword)...)
+		return append(tokens, highlightFlowArguments(raw, command, firstWord, 1)...)
 	}
 	if firstWord == "repeatable" {
 		tokens := []Token{{Span: command.FirstWord, Type: TokenModifier}}
@@ -134,30 +136,54 @@ func highlightCommand(raw string, command Command) []Token {
 	return tokens
 }
 
-func highlightFlowArguments(raw string, command Command, keyword string) []Token {
+func highlightStateCommand(raw string, command Command) []Token {
+	words := wordSpans(raw, command.Span)
+	tokens := []Token{{Span: command.FirstWord, Type: TokenKeyword}}
+	if len(words) < 2 {
+		rest := trimSpan(raw, Span{Start: command.FirstWord.End, End: command.Span.End})
+		if !rest.IsEmpty() {
+			tokens = append(tokens, Token{Span: rest, Type: TokenString})
+		}
+		return tokens
+	}
+	subcommandSpan := words[1]
+	subcommand := spanText(raw, subcommandSpan)
+	if _, ok := stateCommands[subcommand]; !ok {
+		tokens = append(tokens, Token{Span: subcommandSpan, Type: TokenString})
+		rest := trimSpan(raw, Span{Start: subcommandSpan.End, End: command.Span.End})
+		if !rest.IsEmpty() {
+			tokens = append(tokens, Token{Span: rest, Type: TokenString})
+		}
+		return tokens
+	}
+	tokens = append(tokens, Token{Span: subcommandSpan, Type: TokenKeyword})
+	return append(tokens, highlightFlowArguments(raw, command, subcommand, 2)...)
+}
+
+func highlightFlowArguments(raw string, command Command, keyword string, start int) []Token {
 	words := wordSpans(raw, command.Span)
 	var tokens []Token
 	switch keyword {
 	case "expect":
-		for _, word := range words[1:] {
+		for _, word := range words[start:] {
 			tokens = append(tokens, Token{Span: word, Type: TokenTypeName})
 		}
 	case "goto":
-		if len(words) > 1 {
-			tokens = append(tokens, Token{Span: words[1], Type: TokenTypeName})
+		if len(words) > start {
+			tokens = append(tokens, Token{Span: words[start], Type: TokenTypeName})
 		}
-		if len(words) > 2 {
-			for _, word := range words[2:] {
+		if len(words) > start+1 {
+			for _, word := range words[start+1:] {
 				tokens = append(tokens, Token{Span: word, Type: TokenString})
 			}
 		}
 	case "check":
-		if len(words) > 1 {
-			expression := trimSpan(raw, Span{Start: words[1].Start, End: command.Span.End})
+		if len(words) > start {
+			expression := trimSpan(raw, Span{Start: words[start].Start, End: command.Span.End})
 			tokens = append(tokens, Token{Span: expression, Type: TokenVariable})
 		}
-	case "update":
-		index := 1
+	case "set", "add", "sub":
+		index := start
 		if index < len(words) && spanText(raw, words[index]) == "global" {
 			tokens = append(tokens, Token{Span: words[index], Type: TokenKeyword})
 			index++
@@ -170,8 +196,8 @@ func highlightFlowArguments(raw string, command Command, keyword string) []Token
 			value := Span{Start: words[index].Start, End: command.Span.End}
 			tokens = append(tokens, Token{Span: value, Type: TokenString})
 		}
-	case "get", "delete":
-		index := 1
+	case "get", "del", "size":
+		index := start
 		if index < len(words) && spanText(raw, words[index]) == "global" {
 			tokens = append(tokens, Token{Span: words[index], Type: TokenKeyword})
 			index++
@@ -184,8 +210,8 @@ func highlightFlowArguments(raw string, command Command, keyword string) []Token
 			tokens = append(tokens, Token{Span: word, Type: TokenString})
 		}
 	case "return":
-		if len(words) > 1 {
-			span := words[1]
+		if len(words) > start {
+			span := words[start]
 			value := spanText(raw, span)
 			if value == "all" {
 				tokens = append(tokens, Token{Span: span, Type: TokenKeyword})
@@ -193,14 +219,14 @@ func highlightFlowArguments(raw string, command Command, keyword string) []Token
 				tokens = append(tokens, Token{Span: span, Type: TokenString})
 			}
 		}
-		if len(words) > 2 {
-			for _, word := range words[2:] {
+		if len(words) > start+1 {
+			for _, word := range words[start+1:] {
 				tokens = append(tokens, Token{Span: word, Type: TokenString})
 			}
 		}
 	case "wait":
-		if len(words) > 1 {
-			tokens = append(tokens, Token{Span: words[1], Type: TokenNumber})
+		if len(words) > start {
+			tokens = append(tokens, Token{Span: words[start], Type: TokenNumber})
 		}
 	}
 	return tokens

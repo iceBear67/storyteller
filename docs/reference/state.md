@@ -7,7 +7,7 @@ Storyteller 用状态记录剧情进度：玩家状态每个玩家一份，全�
 | | 玩家状态 | 全局状态 |
 | --- | --- | --- |
 | 范围 | 每个玩家一份 | 整个服务器一份 |
-| 读写 | `update` / `get` / `delete` | `update global` / `get global` / `delete global` |
+| 读写 | `set` / `get` / `del` / `add` / `sub` / `size` | 对应命令加 `global` |
 | 条件里 | 键名直接作为变量 | `global` 对象的属性 |
 | 选择器 | `st_key` / `st_value` / `st_predicate` | 通过表达式间接访问 |
 
@@ -15,14 +15,14 @@ Storyteller 用状态记录剧情进度：玩家状态每个玩家一份，全�
 
 ## 值类型
 
-| 类型 | `update` 写法示例 |
+| 类型 | `set` 写法示例 |
 | --- | --- |
-| 布尔 | `update done true` |
-| 整数 | `update chapter 2` |
-| 小数 | `update ratio 0.75` |
-| 字符串 | `update name 灰松村` |
+| 布尔 | `set done true` |
+| 整数 | `set chapter 2` |
+| 小数 | `set ratio 0.75` |
+| 字符串 | `set name 灰松村` |
 
-存档文件还支持列表、字符串键映射与嵌套值，`update` 命令写入的都是标量。键名不能使用 `dialogStack`、`dialogScriptChecksum`、`dialogSuspended`。
+存档文件还支持列表、字符串键映射与嵌套值。`set` 写入的都是标量；`add` 在键名不存在时创建列表，在已有列表末尾追加元素；`sub` 从列表删除第一个匹配元素；`size` 读取列表大小。键名不能使用 `dialogStack`、`dialogScriptChecksum`、`dialogSuspended`。
 
 ## 存档文件与保存时机
 
@@ -64,6 +64,6 @@ Storyteller 用状态记录剧情进度：玩家状态每个玩家一份，全�
 ## 注意事项
 
 - **保持脚本 ID 稳定**：脚本 ID 来自文件路径，重命名文件或移动目录都会改变 ID，引用旧 ID 的对话与触发命令会失效，校验和变化也会清空全部玩家的进度。
-- **旧状态键不会自动清理**：数据包不再使用某个键后，旧值仍留在存档里，需要时用 `delete` 清理。
-- **进度清空只针对 frame 列表**：`update` 写入的状态键在脚本变化后依然保留，条件可以继续使用。
+- **旧状态键不会自动清理**：数据包不再使用某个键后，旧值仍留在存档里，需要时用 `del` 清理。
+- **进度清空只针对 frame 列表**：`set` 写入的状态键在脚本变化后依然保留，条件可以继续使用。
 - **一个脚本变化会清空所有玩家**：校验和按整个脚本表计算，任意脚本的内容变化都会让全部玩家的对话进度重新开始。

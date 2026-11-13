@@ -23,7 +23,7 @@ Storyteller 的开发工具链由两部分组成：VS Code 扩展提供对话脚
 
 - 表达式按 JavaScript 解析，补全、悬停与诊断都可用；
 - TypeScript 专属写法（类型断言、类型标注）作为语法错误报告；
-- 状态键按工作区内 `update [global] 键名 值` 与 `delete [global] 键名` 的用法收集并推断类型：布尔、整数与小数都推断为 `number`，字符串为 `string`，同一键出现不同种类或只被 `delete` 时为 `any`；全局键作为 `global` 对象的属性补全。
+- 状态键按工作区内 `set [global] 键名 值`、`add`、`sub`、`del` 与对应的 `state` 形式收集并推断类型：布尔、整数与小数都推断为 `number`，字符串为 `string`，同一键出现不同种类或只被 `add`、`sub`、`del` 使用时为 `any`；`get` 与 `size` 不贡献键名；全局键作为 `global` 对象的属性补全。
 
 状态键只按是否出现收集，不分析先后顺序与分支；命令读取已打开文档的内容，未保存的修改同样生效。
 

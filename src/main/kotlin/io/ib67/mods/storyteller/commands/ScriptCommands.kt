@@ -56,23 +56,6 @@ class ScriptCommands(
                         ),
                 )
                 .then(
-                    Commands.literal("update")
-                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-                        .then(
-                            Commands.literal("global")
-                                .then(keyAndValue(global = true) { context -> update(context, global = true) }),
-                        )
-                        .then(keyAndValue(global = false) { context -> update(context, global = false) }),
-                )
-                .then(
-                    Commands.literal("get")
-                        .then(
-                            Commands.literal("global")
-                                .then(key(global = true) { context -> get(context, global = true) }),
-                        )
-                        .then(key(global = false) { context -> get(context, global = false) }),
-                )
-                .then(
                     Commands.literal("check")
                         .then(
                             Commands.argument("expr", StringArgumentType.greedyString())
@@ -92,15 +75,6 @@ class ScriptCommands(
                                     Command.SINGLE_SUCCESS
                                 },
                         ),
-                )
-                .then(
-                    Commands.literal("delete")
-                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-                        .then(
-                            Commands.literal("global")
-                                .then(key(global = true) { context -> delete(context, global = true) }),
-                        )
-                        .then(key(global = false) { context -> delete(context, global = false) }),
                 )
                 .then(
                     Commands.literal("return")
@@ -124,6 +98,61 @@ class ScriptCommands(
                         },
                 ),
         )
+        dispatcher.register(
+            Commands.literal("state")
+                .then(
+                    Commands.literal("set")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(
+                            Commands.literal("global")
+                                .then(keyAndValue(global = true) { context -> set(context, global = true) }),
+                        )
+                        .then(keyAndValue(global = false) { context -> set(context, global = false) }),
+                )
+                .then(
+                    Commands.literal("get")
+                        .then(
+                            Commands.literal("global")
+                                .then(key(global = true) { context -> get(context, global = true) }),
+                        )
+                        .then(key(global = false) { context -> get(context, global = false) }),
+                )
+                .then(
+                    Commands.literal("del")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(
+                            Commands.literal("global")
+                                .then(key(global = true) { context -> delete(context, global = true) }),
+                        )
+                        .then(key(global = false) { context -> delete(context, global = false) }),
+                )
+                .then(
+                    Commands.literal("add")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(
+                            Commands.literal("global")
+                                .then(keyAndValue(global = true) { context -> add(context, global = true) }),
+                        )
+                        .then(keyAndValue(global = false) { context -> add(context, global = false) }),
+                )
+                .then(
+                    Commands.literal("sub")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(
+                            Commands.literal("global")
+                                .then(keyAndValue(global = true) { context -> subtract(context, global = true) }),
+                        )
+                        .then(keyAndValue(global = false) { context -> subtract(context, global = false) }),
+                )
+                .then(
+                    Commands.literal("size")
+                        .then(
+                            Commands.literal("global")
+                                .then(key(global = true) { context -> size(context, global = true) }),
+                        )
+                        .then(key(global = false) { context -> size(context, global = false) }),
+                ),
+        )
     }
 
     private fun keyAndValue(
@@ -142,14 +171,11 @@ class ScriptCommands(
 
     private fun key(
         global: Boolean,
-        action: (CommandContext<CommandSourceStack>) -> Unit,
+        action: (CommandContext<CommandSourceStack>) -> Int,
     ) =
         Commands.argument("key", StringArgumentType.word())
             .suggests { context, builder -> suggestKeys(context, builder, global) }
-            .executes { context ->
-                action(context)
-                Command.SINGLE_SUCCESS
-            }
+            .executes { context -> action(context) }
 
     private fun suggestKeys(
         context: CommandContext<CommandSourceStack>,
@@ -193,14 +219,96 @@ class ScriptCommands(
         director.setAllowedContinuation(player, resolved)
     }
 
-    private fun update(context: CommandContext<CommandSourceStack>, global: Boolean) {
+    private fun set(context: CommandContext<CommandSourceStack>, global: Boolean) {
         val (key, target) = stateTarget(context, global)
-        val raw = StringArgumentType.getString(context, "value")
+        val value = parseLiteral(StringArgumentType.getString(context, "value"))
+        target[TypedKey.of(key)] = value
+    }
+
+    private fun add(context: CommandContext<CommandSourceStack>, global: Boolean) {
+        val (key, target) = stateTarget(context, global)
+        val value = parseLiteral(StringArgumentType.getString(context, "value"))
+        val current = target[TypedKey.of<Any>(key)]
+        val result = when (current) {
+            null -> mutableListOf(value)
+            is Number -> {
+                if (value !is Number) {
+                    throw NUMBER_VALUE_ERROR.create()
+                }
+                arithmetic(current, value, subtract = false)
+            }
+            is List<*> -> {
+                @Suppress("UNCHECKED_CAST")
+                val copy = ArrayList<Any>(current as List<Any>)
+                copy.add(value)
+                copy
+            }
+            else -> throw STATE_TYPE_ERROR.create()
+        }
+        target[TypedKey.of(key)] = result
+    }
+
+    private fun subtract(context: CommandContext<CommandSourceStack>, global: Boolean) {
+        val (key, target) = stateTarget(context, global)
+        val value = parseLiteral(StringArgumentType.getString(context, "value"))
+        val current = target[TypedKey.of<Any>(key)]
+            ?: throw UNKNOWN_KEY_ERROR.create()
+        val result = when (current) {
+            is Number -> {
+                if (value !is Number) {
+                    throw NUMBER_VALUE_ERROR.create()
+                }
+                arithmetic(current, value, subtract = true)
+            }
+            is List<*> -> {
+                @Suppress("UNCHECKED_CAST")
+                val copy = ArrayList<Any>(current as List<Any>)
+                val index = copy.indexOfFirst { it == value }
+                if (index < 0) {
+                    throw LIST_VALUE_ERROR.create()
+                }
+                copy.removeAt(index)
+                copy
+            }
+            else -> throw STATE_TYPE_ERROR.create()
+        }
+        target[TypedKey.of(key)] = result
+    }
+
+    private fun size(context: CommandContext<CommandSourceStack>, global: Boolean): Int {
+        val (key, target) = stateTarget(context, global)
+        val value = target[TypedKey.of(key)]
+            ?: throw UNKNOWN_KEY_ERROR.create()
+        val list = value as? List<*> ?: throw LIST_TYPE_ERROR.create()
+        val count = list.size
+        context.source.sendSuccess({ Component.literal(count.toString()) }, false)
+        return count
+    }
+
+    private fun arithmetic(current: Number, delta: Number, subtract: Boolean): Number {
+        if (current is Double || current is Float || delta is Double || delta is Float) {
+            return if (subtract) current.toDouble() - delta.toDouble() else current.toDouble() + delta.toDouble()
+        }
+        val left = current.toLong()
+        val right = delta.toLong()
+        val result = try {
+            if (subtract) Math.subtractExact(left, right) else Math.addExact(left, right)
+        } catch (_: ArithmeticException) {
+            throw NUMBER_OVERFLOW_ERROR.create()
+        }
+        val insideInt = current is Byte || current is Short || current is Int
+        if (insideInt && delta is Int && result in Int.MIN_VALUE..Int.MAX_VALUE) {
+            return result.toInt()
+        }
+        return result
+    }
+
+    private fun parseLiteral(raw: String): Any {
         if (raw.isEmpty()) {
             throw MISSING_VALUE_ERROR.create()
         }
         val text = raw.trim().removePairedQuotes()
-        val value = try {
+        return try {
             when {
                 text == "true" -> true
                 text == "false" -> false
@@ -213,14 +321,14 @@ class ScriptCommands(
         } catch (_: IllegalArgumentException) {
             throw INVALID_VALUE_ERROR.create()
         }
-        target[TypedKey.of(key)] = value
     }
 
-    private fun get(context: CommandContext<CommandSourceStack>, global: Boolean) {
+    private fun get(context: CommandContext<CommandSourceStack>, global: Boolean): Int {
         val (key, target) = stateTarget(context, global)
         val value = target[TypedKey.of(key)]
             ?: throw UNKNOWN_KEY_ERROR.create()
         context.source.sendSuccess({ Component.literal(value.toString()) }, false)
+        return Command.SINGLE_SUCCESS
     }
 
     private fun check(context: CommandContext<CommandSourceStack>) {
@@ -250,12 +358,15 @@ class ScriptCommands(
         context: CommandContext<CommandSourceStack>,
         global: Boolean,
     ): Pair<String, TypedKeyMap> {
-        val player = context.source.playerOrException
         val key = StringArgumentType.getString(context, "key")
         if (key in RESERVED_KEY_NAMES) {
             throw RESERVED_KEY_ERROR.create()
         }
-        val target = if (global) stateManager.globalState else stateManager.playerState(player)
+        val target = if (global) {
+            stateManager.globalState
+        } else {
+            stateManager.playerState(context.source.playerOrException)
+        }
         return key to target
     }
 
@@ -274,9 +385,10 @@ class ScriptCommands(
         director.pushDialog(player, ref)
     }
 
-    private fun delete(context: CommandContext<CommandSourceStack>, global: Boolean) {
+    private fun delete(context: CommandContext<CommandSourceStack>, global: Boolean): Int {
         val (key, target) = stateTarget(context, global)
         target.remove(TypedKey.of(key))
+        return Command.SINGLE_SUCCESS
     }
 
     private fun returnDialog(context: CommandContext<CommandSourceStack>, all: Boolean) {
@@ -335,9 +447,23 @@ class ScriptCommands(
 
         val UNKNOWN_KEY_ERROR = SimpleCommandExceptionType(Component.literal("Unknown state key"))
 
-        val MISSING_VALUE_ERROR = SimpleCommandExceptionType(Component.literal("update requires a value"))
+        val MISSING_VALUE_ERROR = SimpleCommandExceptionType(Component.literal("set requires a value"))
 
         val INVALID_VALUE_ERROR = SimpleCommandExceptionType(Component.literal("Invalid literal value"))
+
+        val NUMBER_VALUE_ERROR = SimpleCommandExceptionType(
+            Component.literal("The state key holds a number; add and sub require a numeric value"),
+        )
+
+        val STATE_TYPE_ERROR = SimpleCommandExceptionType(
+            Component.literal("The state key does not hold a number or a list"),
+        )
+
+        val LIST_TYPE_ERROR = SimpleCommandExceptionType(Component.literal("The state key does not hold a list"))
+
+        val LIST_VALUE_ERROR = SimpleCommandExceptionType(Component.literal("The state list does not contain the value"))
+
+        val NUMBER_OVERFLOW_ERROR = SimpleCommandExceptionType(Component.literal("The state number is out of range"))
     }
 }
 

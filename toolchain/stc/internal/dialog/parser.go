@@ -622,7 +622,19 @@ func (s *Script) parseText(index int, span Span) []TextSegment {
 func (s *Script) rejectFlowCommands(index int, commands []Command) {
 	raw := s.Lines[index].Text
 	for _, command := range commands {
-		if _, ok := flowKeywords[spanText(raw, command.FirstWord)]; !ok {
+		words := wordSpans(raw, command.Span)
+		keyword := spanText(raw, command.FirstWord)
+		if keyword == "state" {
+			if len(words) > 1 {
+				subcommand := spanText(raw, words[1])
+				if _, forbidden := stateInlineForbidden[subcommand]; forbidden {
+					s.addDiagnostic(index, command.Span, SeverityError,
+						"Flow command cannot be used in an inline command: "+spanText(raw, command.Span))
+				}
+			}
+			continue
+		}
+		if _, ok := flowKeywords[keyword]; !ok {
 			continue
 		}
 		s.addDiagnostic(index, command.Span, SeverityError,
