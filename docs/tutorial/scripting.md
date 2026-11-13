@@ -241,6 +241,8 @@ Bob: 你收集了 $size evidence$ 件证据。
 
 这之后进入的对话会以 2 游戏刻的间隔推进。改成 0 可以让对白连续播放。
 
+已经开始的对话可以用 `set frame intervalTicks <整数>` 修改当前对话的间隔，用 `get frame intervalTicks` 读取当前值。新间隔在下一次动作完成时生效。
+
 ### 进度存档
 
 玩家状态保存在 `data/storyteller/players/<玩家UUID>.nbt`，全局状态保存在 `data/storyteller/global.nbt`，在世界保存、服务器停止、玩家断线时写入。玩家中途下线再上线，对话会从上次的位置继续。

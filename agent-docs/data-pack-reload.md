@@ -159,17 +159,17 @@ val dialog = checkNotNull(dialogScripts.get(frame.scriptId)?.resolve(frame.dialo
 
 `update`、`delete`、`get` 操作的是 `PlayerState` 与全局 `TypedKeyMap`，与脚本重载无关。这些键值在重载后保留。
 
-`PlayerState.namedValues()` 会把顶层 frame 的字段展开成条件变量：`currentScriptId`、`currentDialogId`、`actionIndex`、`actionTicks`（仅非空时）、`sessionIntervalTicks`、`sessionNextActionTick`。脚本校验和与 `dialogSuspended` 不会出现在条件变量里，也不能通过 `get`、`update`、`delete` 访问。frame 列表被清空后，前面这些变量从条件作用域里消失。
+`PlayerState.namedValues()` 会把顶层 frame 的字段展开成条件变量：`currentScriptId`、`currentDialogId`、`actionIndex`、`actionTicks`（仅非空时）、`sessionIntervalTicks`、`sessionNextActionTick`。玩家状态没有的键会从全局状态读取，玩家自己的值优先。脚本校验和与 `dialogSuspended` 不会出现在条件变量里，也不能通过 `get`、`update`、`delete` 访问。frame 列表被清空后，前面这些变量从条件作用域里消失。
 
 ### 实体选择器字段
 
 `@a[...]`、`@e[...]` 等实体选择器额外提供三个字段：
 
-- `st_key=<键名>`：匹配玩家状态里存在该键的玩家。
-- `st_value=<值>`：必须与同一选择器里前面的 `st_key` 搭配，按状态值的 `toString()` 结果做字面量比较。
+- `st_key=<键名>`：匹配玩家状态或全局状态里存在该键的玩家。
+- `st_value=<值>`：必须与同一选择器里前面的 `st_key` 搭配，按玩家状态值（玩家没有时取全局状态值）的 `toString()` 结果做字面量比较。
 - `st_predicate=<表达式>`：对玩家求值条件表达式，变量与动作条件相同。
 
-值包含空格、逗号或比较运算符时要用引号，例如 `@a[st_predicate="visits > 2"]`。`st_value` 出现在 `st_key` 之前会解析失败。`st_key` 不能使用 `dialogStack`、`dialogScriptChecksum`、`dialogSuspended`。`st_key` 与 `st_value` 只检查真实保存的玩家状态键；`currentScriptId` 等顶层 frame 变量用 `st_predicate` 读取。非玩家实体不会匹配这三个字段。
+值包含空格、逗号或比较运算符时要用引号，例如 `@a[st_predicate="visits > 2"]`。`st_value` 出现在 `st_key` 之前会解析失败。`st_key` 不能使用 `dialogStack`、`dialogScriptChecksum`、`dialogSuspended`。`st_key` 与 `st_value` 检查玩家状态与全局状态里保存的键，玩家自己的值优先；`currentScriptId` 等顶层 frame 变量用 `st_predicate` 读取。非玩家实体不会匹配这三个字段。
 
 ### 离线玩家
 

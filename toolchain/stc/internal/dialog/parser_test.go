@@ -472,6 +472,13 @@ func TestStateKeysSkipReservedKeys(t *testing.T) {
 	}
 }
 
+func TestFrameKeysAreNotStateKeys(t *testing.T) {
+	script := Analyze("[set frame intervalTicks 5; get frame intervalTicks; set ordinary 1]", "start")
+	if len(script.StateKeys) != 1 || script.StateKeys[0].Name != "ordinary" {
+		t.Fatalf("unexpected state keys %+v", script.StateKeys)
+	}
+}
+
 func TestDialogReferencesWithoutScriptID(t *testing.T) {
 	for _, source := range []string{
 		"--- target\n[goto target]",
@@ -503,6 +510,14 @@ func TestFlowCommandArguments(t *testing.T) {
 		{"[state set]", "set requires a key"},
 		{"[state get a b]", "get accepts exactly one key"},
 		{"[state size]", "size requires a key"},
+		{"[state set frame]", "set requires a key"},
+		{"[state set frame unknown 1]", "Unknown frame key: unknown"},
+		{"[state set frame intervalTicks]", "set requires a value"},
+		{"[state set frame intervalTicks 1.5]", "Frame intervalTicks requires an integer value"},
+		{"[state set frame intervalTicks -1]", "Dialog interval cannot be negative"},
+		{"[state get frame]", "get requires a key"},
+		{"[state get frame unknown]", "Unknown frame key: unknown"},
+		{"[state get frame intervalTicks extra]", "get accepts exactly one key"},
 		{"[check]", "check requires an expression"},
 		{"[return foo]", `return only accepts "all"`},
 		{"[return all extra]", `return only accepts "all"`},
@@ -524,6 +539,12 @@ func TestFlowCommandArguments(t *testing.T) {
 		"[state del key]",
 		"[state get visits]",
 		"[state size visits]",
+		"[set frame intervalTicks 0]",
+		"[set frame intervalTicks 20]",
+		"[set frame intervalTicks \"20\"]",
+		"[get frame intervalTicks]",
+		"[state set frame intervalTicks 5]",
+		"[state get frame intervalTicks]",
 		"[check flag == false]",
 		"[return]",
 		"[return all]",
@@ -599,6 +620,12 @@ func TestHighlightTokens(t *testing.T) {
 		}},
 		{"[state get key]", []string{
 			"operator:[", "keyword:state", "keyword:get", "property:key", "operator:]",
+		}},
+		{"[state set frame intervalTicks 5]", []string{
+			"operator:[", "keyword:state", "keyword:set", "keyword:frame", "property:intervalTicks", "string:5", "operator:]",
+		}},
+		{"[state get frame intervalTicks]", []string{
+			"operator:[", "keyword:state", "keyword:get", "keyword:frame", "property:intervalTicks", "operator:]",
 		}},
 		{"[state size global key]", []string{
 			"operator:[", "keyword:state", "keyword:size", "keyword:global", "property:key", "operator:]",

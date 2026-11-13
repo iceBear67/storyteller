@@ -45,7 +45,7 @@ execute store result score Steve quest.visits run st run quest:greet {visits:1}
 | `param` | 命令传入的参数，只读 |
 | `ctx` | 命令上下文 |
 
-`state` 与 `globalState` 都可以读写。读取不存在的键得到 `undefined`；写入 `undefined` 或 `null` 删除键。嵌套对象与数组可以原地修改，修改会写回状态，并在下一次保存时写入世界存档：
+`state` 与 `globalState` 都可以读写。`state` 读取玩家状态里没有的键时会继续在 `globalState` 里查找，玩家自己的同名键优先；写入仍然只进入玩家状态。两边都没有的键得到 `undefined`；写入 `undefined` 或 `null` 删除键。嵌套对象与数组可以原地修改，修改会写回状态，并在下一次保存时写入世界存档：
 
 ```js
 export function greet(state, globalState, param, ctx) {
@@ -68,6 +68,7 @@ export function greet(state, globalState, param, ctx) {
 | `ctx.player` | 执行玩家，命令来源不是玩家时为 `null` |
 | `ctx.server` | 服务器 |
 | `ctx.scriptId` | 当前函数名称，格式为 `<命名空间>:<导出名>` |
+| `ctx.frame` | 当前对话 frame，没有进行中的对话时为 `null`。字段为 `scriptId`、`dialogId`、`actionIndex`、`actionTicks`、`intervalTicks`、`nextActionTick`；`intervalTicks` 可以写入 |
 
 ## 类型转换
 

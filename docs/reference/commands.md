@@ -46,15 +46,17 @@ check 表达式
 
 ## 状态命令
 
-所有状态命令都支持 `global` 分支：带 `global` 时读写全局状态，不带时读写执行玩家的状态。键名的补全来自对应的状态。`dialogStack`、`dialogScriptChecksum`、`dialogSuspended` 是保留键，访问报错。
+所有状态命令都支持 `global` 分支：带 `global` 时读写全局状态，不带时读写执行玩家的状态。读取玩家状态时，玩家没有的键会继续在全局状态里查找；玩家自己的同名键优先。写入与删除只作用于玩家状态。`set` 与 `get` 还支持 `frame` 分支，读写当前对话 frame 的字段。键名的补全来自对应的状态。`dialogStack`、`dialogScriptChecksum`、`dialogSuspended` 是保留键，访问报错。
 
 ### set
 
 ```text
-set [global] 键名 值
+set [global | frame] 键名 值
 ```
 
-写入当前玩家的状态；带 `global` 时写入全局状态。值是键名之后的全部文本，可以包含空格，字面分号写成 `\;`。首尾成对的引号（单引号或双引号）会被去掉，然后按字面量解析：
+写入当前玩家的状态；带 `global` 时写入全局状态，带 `frame` 时写入当前对话 frame 的字段。frame 目前支持 `intervalTicks`，值必须是不小于 0 的整数；没有进行中的对话时命令失败。
+
+值是键名之后的全部文本，可以包含空格，字面分号写成 `\;`。首尾成对的引号（单引号或双引号）会被去掉，然后按字面量解析：
 
 | 写法 | 类型 |
 | --- | --- |
@@ -68,10 +70,10 @@ set [global] 键名 值
 ### get
 
 ```text
-get [global] 键名
+get [global | frame] 键名
 ```
 
-读取值并把文本发给命令来源。放在内联命令里可以把值拼进对白文本。键不存在时命令失败；保留键同样报错。
+读取值并把文本发给命令来源。放在内联命令里可以把值拼进对白文本。键不存在时命令失败；保留键同样报错。带 `global` 时读取全局状态；带 `frame` 时读取当前对话 frame 的字段，目前支持 `intervalTicks`，没有进行中的对话时命令失败。
 
 ### del
 
@@ -169,8 +171,8 @@ return [all]
 | --- | --- | --- |
 | `expect` | `expect 引用...` | 限定允许进入的对话 |
 | `check` | `check 表达式` | 条件不满足时终止序列 |
-| `set` | `set [global] 键 值` | 写入状态 |
-| `get` | `get [global] 键` | 读取状态值 |
+| `set` | `set [global \| frame] 键 值` | 写入状态或 frame 字段 |
+| `get` | `get [global \| frame] 键` | 读取状态值或 frame 字段 |
 | `del` | `del [global] 键` | 删除状态键 |
 | `add` | `add [global] 键 值` | 数字相加或向列表追加 |
 | `sub` | `sub [global] 键 值` | 数字相减或从列表删除 |

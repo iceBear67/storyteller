@@ -94,6 +94,19 @@ class ScriptFunctionRunnerTest {
     }
 
     @Test
+    fun `state reads fall back to the global state`() {
+        install(
+            "read" to "return state.shared === 42 ? 1 : 0;",
+            "override" to "return state.shared === 7 ? 1 : 0;",
+        )
+        val global = TypedKeyMap().apply { this[TypedKey.of<Any>("shared")] = 42 }
+        val state = PlayerState(global)
+        assertEquals(1, run("read", state = state, global = global))
+        state[TypedKey.of<Any>("shared")] = 7
+        assertEquals(1, run("override", state = state, global = global))
+    }
+
+    @Test
     fun `state writes the global state`() {
         install("global" to "globalState.flag = true;")
         val global = TypedKeyMap()
@@ -184,11 +197,36 @@ class ScriptFunctionRunnerTest {
             "source" to "return ctx.source !== null ? 1 : 0;",
             "server" to "return ctx.server === null ? 1 : 0;",
             "player" to "return ctx.player === null ? 1 : 0;",
+            "frame" to "return ctx.frame === null ? 1 : 0;",
         )
         assertEquals(1, run("script-id"))
         assertEquals(1, run("source"))
         assertEquals(1, run("server"))
         assertEquals(1, run("player"))
+        assertEquals(1, run("frame"))
+    }
+
+    @Test
+    fun `command context exposes the current frame`() {
+        install(
+            "read" to "return ctx.frame !== null && ctx.frame.intervalTicks === 20 ? 1 : 0;",
+            "write" to "ctx.frame.intervalTicks = 5; return ctx.frame.intervalTicks === 5 ? 1 : 0;",
+        )
+        val state = PlayerState().apply {
+            pushFrame(
+                DialogFrame(
+                    scriptId = "frame-script",
+                    dialogId = "frame-dialog",
+                    actionIndex = 0,
+                    actionTicks = null,
+                    intervalTicks = 20L,
+                    nextActionTick = 0L,
+                ),
+            )
+        }
+        assertEquals(1, run("read", state = state))
+        assertEquals(1, run("write", state = state))
+        assertEquals(5L, state.currentFrame!!.intervalTicks)
     }
 
     @Test

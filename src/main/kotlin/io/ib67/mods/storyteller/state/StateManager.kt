@@ -51,7 +51,7 @@ class StateManager(
     }
 
     fun playerState(player: ServerPlayer): PlayerState =
-        playerStates.getOrPut(player.uuid) { load(playerFile(player.uuid), PlayerState()) }
+        playerStates.getOrPut(player.uuid) { load(playerFile(player.uuid), PlayerState(globalState)) }
 
     private fun onServerStarted(server: MinecraftServer) {
         val root = server.getWorldPath(LevelResource.DATA).resolve(STATE_DIRECTORY)

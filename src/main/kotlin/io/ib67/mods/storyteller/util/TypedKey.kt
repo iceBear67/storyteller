@@ -27,9 +27,9 @@ open class TypedKeyMap {
 
     fun isEmpty(): Boolean = entriesByName.isEmpty()
 
-    fun contains(key: TypedKey<*>): Boolean = entriesByName.containsKey(key.name)
+    open fun contains(key: TypedKey<*>): Boolean = entriesByName.containsKey(key.name)
 
-    operator fun <V : Any> get(key: TypedKey<V>): V? {
+    open operator fun <V : Any> get(key: TypedKey<V>): V? {
         @Suppress("UNCHECKED_CAST")
         return entriesByName[key.name]?.value as V?
     }

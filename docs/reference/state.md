@@ -11,7 +11,9 @@ Storyteller 用状态记录剧情进度：玩家状态每个玩家一份，全�
 | 条件里 | 键名直接作为变量 | `global` 对象的属性 |
 | 选择器 | `st_key` / `st_value` / `st_predicate` | 通过表达式间接访问 |
 
-内置的全局键 `dialogIntervalTicks` 保存对话的动作间隔（游戏刻），压入对话时读取，默认 1。
+读取玩家状态时，玩家自己没有的键会继续在全局状态里查找。玩家设置过的同名键优先。写入与删除仍然只作用于玩家状态，全局值不会被复制进玩家存档。
+
+内置的全局键 `dialogIntervalTicks` 保存对话的动作间隔（游戏刻），压入对话时读取，默认 1。运行中的对话可以用 `set frame intervalTicks <整数>` 修改当前 frame 的间隔，用 `get frame intervalTicks` 读取。
 
 ## 值类型
 
@@ -23,6 +25,17 @@ Storyteller 用状态记录剧情进度：玩家状态每个玩家一份，全�
 | 字符串 | `set name 灰松村` |
 
 存档文件还支持列表、字符串键映射与嵌套值。`set` 写入的都是标量；`add` 在键名不存在时创建列表，在已有列表末尾追加元素；`sub` 从列表删除第一个匹配元素；`size` 读取列表大小。键名不能使用 `dialogStack`、`dialogScriptChecksum`、`dialogSuspended`。
+
+## 对话 frame 变量
+
+`set frame` 与 `get frame` 读写当前对话 frame 的字段，不经过玩家状态或全局状态。当前没有进行中的对话时命令失败。
+
+```text
+set frame intervalTicks 20
+get frame intervalTicks
+```
+
+`intervalTicks` 是当前对话两个动作之间的间隔游戏刻数，写入值必须是不小于 0 的整数。修改后，下一个动作完成时用新值计算下一个动作允许开始的游戏刻；条件变量 `sessionIntervalTicks` 立即反映新值。
 
 ## 存档文件与保存时机
 

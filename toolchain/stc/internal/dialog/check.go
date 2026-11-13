@@ -2,6 +2,7 @@ package dialog
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -40,6 +41,10 @@ var stateCommands = map[string]struct{}{
 	"add":  {},
 	"sub":  {},
 	"size": {},
+}
+
+var frameKeys = map[string]struct{}{
+	"intervalTicks": {},
 }
 
 var stateInlineForbidden = map[string]struct{}{
@@ -215,6 +220,41 @@ func (s *Script) checkFlowCommand(line int, command Command, keyword string, sta
 		s.checkDialogRef(line, words[start])
 	case "set", "add", "sub":
 		index := start
+		if keyword == "set" && index < len(words) && spanText(raw, words[index]) == "frame" {
+			index++
+			if index >= len(words) {
+				s.addDiagnostic(line, command.Span, SeverityError, "set requires a key")
+				return
+			}
+			keySpan := words[index]
+			keyName := spanText(raw, keySpan)
+			if _, ok := frameKeys[keyName]; !ok {
+				s.addDiagnostic(line, keySpan, SeverityError, "Unknown frame key: "+keyName)
+				return
+			}
+			valueSpan := trimSpan(raw, Span{Start: keySpan.End, End: command.Span.End})
+			if valueSpan.IsEmpty() {
+				s.addDiagnostic(line, command.Span, SeverityError, "set requires a value")
+				return
+			}
+			value := spanText(raw, valueSpan)
+			if len(value) >= 2 {
+				first := value[0]
+				last := value[len(value)-1]
+				if (first == '"' && last == '"') || (first == '\'' && last == '\'') {
+					value = value[1 : len(value)-1]
+				}
+			}
+			ticks, err := strconv.ParseInt(value, 10, 64)
+			if err != nil {
+				s.addDiagnostic(line, valueSpan, SeverityError, "Frame intervalTicks requires an integer value")
+				return
+			}
+			if ticks < 0 {
+				s.addDiagnostic(line, valueSpan, SeverityError, "Dialog interval cannot be negative")
+			}
+			return
+		}
 		global := false
 		if index < len(words) && spanText(raw, words[index]) == "global" {
 			global = true
@@ -242,6 +282,24 @@ func (s *Script) checkFlowCommand(line int, command Command, keyword string, sta
 		s.StateKeys = append(s.StateKeys, StateKey{Name: keyName, Global: global, Type: stateType})
 	case "get", "del", "size":
 		index := start
+		if keyword == "get" && index < len(words) && spanText(raw, words[index]) == "frame" {
+			index++
+			if index >= len(words) {
+				s.addDiagnostic(line, command.Span, SeverityError, "get requires a key")
+				return
+			}
+			keySpan := words[index]
+			keyName := spanText(raw, keySpan)
+			if _, ok := frameKeys[keyName]; !ok {
+				s.addDiagnostic(line, keySpan, SeverityError, "Unknown frame key: "+keyName)
+				return
+			}
+			if index+1 < len(words) {
+				s.addDiagnostic(line, Span{Start: words[index+1].Start, End: words[len(words)-1].End}, SeverityError,
+					"get accepts exactly one key")
+			}
+			return
+		}
 		global := false
 		if index < len(words) && spanText(raw, words[index]) == "global" {
 			global = true

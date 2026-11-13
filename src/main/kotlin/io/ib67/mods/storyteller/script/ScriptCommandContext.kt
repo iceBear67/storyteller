@@ -1,5 +1,6 @@
 package io.ib67.mods.storyteller.script
 
+import io.ib67.mods.storyteller.dialog.session.DialogFrame
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
@@ -11,6 +12,7 @@ class ScriptCommandContext(
     private val source: CommandSourceStack,
     private val player: ServerPlayer?,
     private val scriptId: String,
+    private val frame: DialogFrame?,
 ) : ProxyObject {
 
     val server: MinecraftServer?
@@ -21,10 +23,11 @@ class ScriptCommandContext(
         "player" -> player
         "server" -> server
         "scriptId" -> scriptId
+        "frame" -> frame?.let { FrameView(it) }
         else -> null
     }
 
-    override fun getMemberKeys(): Any = ProxyArray.fromArray("source", "player", "server", "scriptId")
+    override fun getMemberKeys(): Any = ProxyArray.fromArray("source", "player", "server", "scriptId", "frame")
 
     override fun hasMember(key: String): Boolean = key in MEMBERS
 
@@ -36,7 +39,49 @@ class ScriptCommandContext(
         throw IllegalStateException("ctx is read-only")
     }
 
+    private class FrameView(
+        private val frame: DialogFrame,
+    ) : ProxyObject {
+
+        override fun getMember(key: String): Any? = when (key) {
+            "scriptId" -> frame.scriptId
+            "dialogId" -> frame.dialogId
+            "actionIndex" -> frame.actionIndex
+            "actionTicks" -> frame.actionTicks
+            "intervalTicks" -> frame.intervalTicks
+            "nextActionTick" -> frame.nextActionTick
+            else -> null
+        }
+
+        override fun getMemberKeys(): Any = ProxyArray.fromArray(*FRAME_MEMBERS.toTypedArray())
+
+        override fun hasMember(key: String): Boolean = key in FRAME_MEMBERS
+
+        override fun putMember(key: String, value: Value) {
+            check(key == "intervalTicks") { "Dialog frame member is read-only: $key" }
+            check(value.isNumber && value.fitsInLong()) { "Dialog frame intervalTicks requires an integer value" }
+            val ticks = value.asLong()
+            check(ticks >= 0) { "Dialog interval cannot be negative" }
+            frame.intervalTicks = ticks
+        }
+
+        override fun removeMember(key: String): Boolean {
+            throw IllegalStateException("Dialog frame members cannot be removed")
+        }
+
+        private companion object {
+            val FRAME_MEMBERS = listOf(
+                "scriptId",
+                "dialogId",
+                "actionIndex",
+                "actionTicks",
+                "intervalTicks",
+                "nextActionTick",
+            )
+        }
+    }
+
     private companion object {
-        val MEMBERS = setOf("source", "player", "server", "scriptId")
+        val MEMBERS = setOf("source", "player", "server", "scriptId", "frame")
     }
 }

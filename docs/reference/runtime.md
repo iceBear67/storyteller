@@ -15,7 +15,7 @@
 
 ## 推进节奏
 
-frame 的下一个动作要等到 `nextActionTick` 才开始。动作完成时，`nextActionTick` 设为当前游戏刻加上动作间隔；间隔在压入 frame 时从全局状态 `dialogIntervalTicks` 读取（默认 1），之后固定在这个 frame 上。
+frame 的下一个动作要等到 `nextActionTick` 才开始。动作完成时，`nextActionTick` 设为当前游戏刻加上动作间隔；间隔在压入 frame 时从全局状态 `dialogIntervalTicks` 读取（默认 1），之后可以用 `set frame intervalTicks` 修改当前 frame 的间隔。
 
 各动作类型的处理：
 

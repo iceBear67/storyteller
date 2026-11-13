@@ -10,9 +10,18 @@ import io.ib67.mods.storyteller.KnownKeys.DIALOG_SUSPENDED
 import io.ib67.mods.storyteller.KnownKeys.SESSION_INTERVAL_TICKS
 import io.ib67.mods.storyteller.KnownKeys.SESSION_NEXT_ACTION_TICK
 import io.ib67.mods.storyteller.dialog.session.DialogFrame
+import io.ib67.mods.storyteller.util.TypedKey
 import io.ib67.mods.storyteller.util.TypedKeyMap
 
-class PlayerState : TypedKeyMap() {
+class PlayerState(
+    private val fallbackState: TypedKeyMap? = null,
+) : TypedKeyMap() {
+
+    override fun <V : Any> get(key: TypedKey<V>): V? =
+        super.get(key) ?: if (key.name in NON_FALLBACK_KEYS) null else fallbackState?.get(key)
+
+    override fun contains(key: TypedKey<*>): Boolean =
+        super.contains(key) || (key.name !in NON_FALLBACK_KEYS && fallbackState?.contains(key) == true)
 
     val dialogFrames: List<DialogFrame>
         get() = this[DIALOG_STACK] ?: emptyList()
@@ -88,7 +97,8 @@ class PlayerState : TypedKeyMap() {
     }
 
     override fun namedValues(): Map<String, Any> {
-        val values = LinkedHashMap(super.namedValues())
+        val values = LinkedHashMap(fallbackState?.namedValues().orEmpty())
+        values.putAll(super.namedValues())
         values.remove(DIALOG_STACK.name)
         values.remove(DIALOG_SCRIPT_CHECKSUM.name)
         values.remove(DIALOG_SUSPENDED.name)
@@ -101,5 +111,13 @@ class PlayerState : TypedKeyMap() {
             values[SESSION_NEXT_ACTION_TICK] = frame.nextActionTick
         }
         return values
+    }
+
+    private companion object {
+        val NON_FALLBACK_KEYS = setOf(
+            DIALOG_STACK.name,
+            DIALOG_SCRIPT_CHECKSUM.name,
+            DIALOG_SUSPENDED.name,
+        )
     }
 }

@@ -7,7 +7,7 @@ data class DialogFrame(
     val dialogId: String,
     val actionIndex: Int,
     val actionTicks: Int?,
-    val intervalTicks: Long,
+    var intervalTicks: Long,
     val nextActionTick: Long,
     var allowedContinuation: List<DialogRef> = emptyList(),
     val poppedCommands: MutableList<String> = mutableListOf(),

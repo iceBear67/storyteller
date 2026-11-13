@@ -184,6 +184,19 @@ func highlightFlowArguments(raw string, command Command, keyword string, start i
 		}
 	case "set", "add", "sub":
 		index := start
+		if keyword == "set" && index < len(words) && spanText(raw, words[index]) == "frame" {
+			tokens = append(tokens, Token{Span: words[index], Type: TokenKeyword})
+			index++
+			if index < len(words) {
+				tokens = append(tokens, Token{Span: words[index], Type: TokenProperty})
+				index++
+			}
+			if index < len(words) {
+				value := Span{Start: words[index].Start, End: command.Span.End}
+				tokens = append(tokens, Token{Span: value, Type: TokenString})
+			}
+			return tokens
+		}
 		if index < len(words) && spanText(raw, words[index]) == "global" {
 			tokens = append(tokens, Token{Span: words[index], Type: TokenKeyword})
 			index++
@@ -198,6 +211,18 @@ func highlightFlowArguments(raw string, command Command, keyword string, start i
 		}
 	case "get", "del", "size":
 		index := start
+		if keyword == "get" && index < len(words) && spanText(raw, words[index]) == "frame" {
+			tokens = append(tokens, Token{Span: words[index], Type: TokenKeyword})
+			index++
+			if index < len(words) {
+				tokens = append(tokens, Token{Span: words[index], Type: TokenProperty})
+				index++
+			}
+			for _, word := range words[index:] {
+				tokens = append(tokens, Token{Span: word, Type: TokenString})
+			}
+			return tokens
+		}
 		if index < len(words) && spanText(raw, words[index]) == "global" {
 			tokens = append(tokens, Token{Span: words[index], Type: TokenKeyword})
 			index++

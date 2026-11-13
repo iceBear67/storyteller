@@ -114,6 +114,21 @@ class DialogDirectorTest {
     }
 
     @Test
+    fun `interval changed in place is used by the next progress update`() {
+        val root = register("director-interval-mutation")
+        val state = PlayerState()
+        director.pushDialog(state, ref(root), 0L)
+        val frame = state.currentFrame!!
+        frame.intervalTicks = 7L
+        state.markClean()
+        assertTrue(director.applyActionProgress(state, frame, true, 30L))
+        assertEquals(1, state.currentFrame!!.actionIndex)
+        assertEquals(7L, state.currentFrame!!.intervalTicks)
+        assertEquals(37L, state.currentFrame!!.nextActionTick)
+        assertTrue(state.dirty)
+    }
+
+    @Test
     fun `progress distinguishes identical frames by identity`() {
         val root = register("director-identity-two")
         val state = PlayerState()

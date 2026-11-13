@@ -107,6 +107,10 @@ class ScriptCommands(
                             Commands.literal("global")
                                 .then(keyAndValue(global = true) { context -> set(context, global = true) }),
                         )
+                        .then(
+                            Commands.literal("frame")
+                                .then(frameKeyAndValue { context -> setFrame(context) }),
+                        )
                         .then(keyAndValue(global = false) { context -> set(context, global = false) }),
                 )
                 .then(
@@ -114,6 +118,10 @@ class ScriptCommands(
                         .then(
                             Commands.literal("global")
                                 .then(key(global = true) { context -> get(context, global = true) }),
+                        )
+                        .then(
+                            Commands.literal("frame")
+                                .then(frameKey { context -> getFrame(context) }),
                         )
                         .then(key(global = false) { context -> get(context, global = false) }),
                 )
@@ -177,6 +185,36 @@ class ScriptCommands(
             .suggests { context, builder -> suggestKeys(context, builder, global) }
             .executes { context -> action(context) }
 
+    private fun frameKeyAndValue(
+        action: (CommandContext<CommandSourceStack>) -> Unit,
+    ) =
+        Commands.argument("key", StringArgumentType.word())
+            .suggests { _, builder -> suggestFrameKeys(builder) }
+            .then(
+                Commands.argument("value", StringArgumentType.greedyString())
+                    .executes { context ->
+                        action(context)
+                        Command.SINGLE_SUCCESS
+                    },
+            )
+
+    private fun frameKey(
+        action: (CommandContext<CommandSourceStack>) -> Int,
+    ) =
+        Commands.argument("key", StringArgumentType.word())
+            .suggests { _, builder -> suggestFrameKeys(builder) }
+            .executes { context -> action(context) }
+
+    private fun suggestFrameKeys(builder: SuggestionsBuilder): CompletableFuture<Suggestions> {
+        val prefix = builder.remaining
+        for (name in FRAME_KEY_NAMES) {
+            if (name.startsWith(prefix)) {
+                builder.suggest(name)
+            }
+        }
+        return builder.buildFuture()
+    }
+
     private fun suggestKeys(
         context: CommandContext<CommandSourceStack>,
         builder: SuggestionsBuilder,
@@ -223,6 +261,25 @@ class ScriptCommands(
         val (key, target) = stateTarget(context, global)
         val value = parseLiteral(StringArgumentType.getString(context, "value"))
         target[TypedKey.of(key)] = value
+    }
+
+    private fun setFrame(context: CommandContext<CommandSourceStack>) {
+        val key = StringArgumentType.getString(context, "key")
+        val ticks = when (key) {
+            FRAME_INTERVAL_TICKS -> when (val value = parseLiteral(StringArgumentType.getString(context, "value"))) {
+                is Int -> value.toLong()
+                is Long -> value
+                else -> throw FRAME_INTEGER_ERROR.create()
+            }
+            else -> throw UNKNOWN_FRAME_KEY_ERROR.create()
+        }
+        if (ticks < 0) {
+            throw NEGATIVE_INTERVAL_ERROR.create()
+        }
+        val state = stateManager.playerState(context.source.playerOrException)
+        val frame = state.currentFrame ?: throw NO_DIALOG_ERROR.create()
+        frame.intervalTicks = ticks
+        state.markDirty()
     }
 
     private fun add(context: CommandContext<CommandSourceStack>, global: Boolean) {
@@ -331,6 +388,17 @@ class ScriptCommands(
         return Command.SINGLE_SUCCESS
     }
 
+    private fun getFrame(context: CommandContext<CommandSourceStack>): Int {
+        val key = StringArgumentType.getString(context, "key")
+        if (key != FRAME_INTERVAL_TICKS) {
+            throw UNKNOWN_FRAME_KEY_ERROR.create()
+        }
+        val frame = stateManager.playerState(context.source.playerOrException).currentFrame
+            ?: throw NO_DIALOG_ERROR.create()
+        context.source.sendSuccess({ Component.literal(frame.intervalTicks.toString()) }, false)
+        return Command.SINGLE_SUCCESS
+    }
+
     private fun check(context: CommandContext<CommandSourceStack>) {
         val player = context.source.playerOrException
         val expression = StringArgumentType.getString(context, "expr")
@@ -419,6 +487,10 @@ class ScriptCommands(
 
     internal companion object {
 
+        const val FRAME_INTERVAL_TICKS = "intervalTicks"
+
+        val FRAME_KEY_NAMES = setOf(FRAME_INTERVAL_TICKS)
+
         val RESERVED_KEY_NAMES = setOf(
             KnownKeys.DIALOG_STACK.name,
             KnownKeys.DIALOG_SCRIPT_CHECKSUM.name,
@@ -432,6 +504,16 @@ class ScriptCommands(
         val DECIMAL_LITERAL = Regex("[+-]?(?:(?:\\d+\\.\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?|\\d+[eE][+-]?\\d+)")
 
         val NO_DIALOG_ERROR = SimpleCommandExceptionType(Component.literal("No active dialog frame"))
+
+        val UNKNOWN_FRAME_KEY_ERROR = SimpleCommandExceptionType(Component.literal("Unknown dialog frame key"))
+
+        val FRAME_INTEGER_ERROR = SimpleCommandExceptionType(
+            Component.literal("The dialog frame intervalTicks requires an integer value"),
+        )
+
+        val NEGATIVE_INTERVAL_ERROR = SimpleCommandExceptionType(
+            Component.literal("Dialog interval cannot be negative"),
+        )
 
         val EXPECT_EMPTY_ERROR = SimpleCommandExceptionType(Component.literal("expect requires at least one dialog"))
 

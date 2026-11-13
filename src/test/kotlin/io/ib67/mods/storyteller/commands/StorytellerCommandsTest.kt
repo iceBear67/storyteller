@@ -107,6 +107,7 @@ class StorytellerCommandsTest {
         fun nodes(command: String): Set<String> =
             dispatcher.parse(command, source).context.nodes.map { it.node.name }.toSet()
         assertTrue("get" in nodes("state get key"))
+        assertTrue("frame" in nodes("state get frame intervalTicks"))
         assertTrue("size" in nodes("state size key"))
         assertTrue("check" in nodes("st check true"))
         assertTrue("return" in nodes("st return"))
@@ -225,6 +226,27 @@ class StorytellerCommandsTest {
         val texts = dispatcher.getCompletionSuggestions(parse).join().list.map { it.text }
         assertTrue("alpha" in texts)
         assertTrue("beta" in texts)
+    }
+
+    @Test
+    fun `frame keys are suggested`() {
+        val dispatcher = dispatcher(DebugToggleEvent())
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        val parse = dispatcher.parse("state set frame ", source)
+        val texts = dispatcher.getCompletionSuggestions(parse).join().list.map { it.text }
+        assertTrue("intervalTicks" in texts)
+    }
+
+    @Test
+    fun `frame commands parse under the state root`() {
+        val dispatcher = dispatcher(DebugToggleEvent())
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        val setNodes = dispatcher.parse("state set frame intervalTicks 5", source)
+            .context.nodes.map { it.node.name }.toSet()
+        assertTrue("frame" in setNodes)
+        val getNodes = dispatcher.parse("state get frame intervalTicks", source)
+            .context.nodes.map { it.node.name }.toSet()
+        assertTrue("frame" in getNodes)
     }
 
     @Test
