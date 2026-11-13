@@ -5,6 +5,7 @@ import java.net.DatagramPacket
 import java.net.InetAddress
 import java.net.MulticastSocket
 import java.net.NetworkInterface
+import java.net.StandardSocketOptions
 import java.nio.charset.StandardCharsets
 import net.fabricmc.fabric.api.event.Event
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
@@ -58,7 +59,7 @@ class WorldAnnouncementBroadcaster(
                 NetworkInterface.getByInetAddress(InetAddress.getByName("127.0.0.1")),
             ) { "Loopback network interface is unavailable" }
             timeToLive = 0
-            loopbackMode = false
+            setOption(StandardSocketOptions.IP_MULTICAST_LOOP, false)
         }
         socket = created
         return created

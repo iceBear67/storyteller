@@ -3,7 +3,6 @@ package io.ib67.mods.storyteller.commands
 import com.mojang.brigadier.StringReader
 import com.mojang.brigadier.arguments.ArgumentType
 import com.mojang.brigadier.context.CommandContext
-import com.mojang.brigadier.exceptions.CommandSyntaxException
 import com.mojang.brigadier.suggestion.Suggestions
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
 import io.ib67.mods.storyteller.dialog.DialogScriptRegistry
@@ -16,16 +15,7 @@ class DialogRefArgument(
     private val director: DialogDirector? = null,
 ) : ArgumentType<String> {
 
-    override fun parse(reader: StringReader): String {
-        val start = reader.cursor
-        while (reader.canRead() && !reader.peek().isWhitespace()) {
-            reader.skip()
-        }
-        if (reader.cursor == start) {
-            throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownArgument().createWithContext(reader)
-        }
-        return reader.string.substring(start, reader.cursor)
-    }
+    override fun parse(reader: StringReader): String = readCommandToken(reader)
 
     override fun <S> listSuggestions(
         context: CommandContext<S>,

@@ -216,9 +216,9 @@ class NpcRegistryTest {
 
     @Test
     fun `registered specs with duplicate names keep the first id`() {
-        val first = spec("test:first", "Same")
+        val first = spec("test:first")
         registry.register(first)
-        registry.register(spec("test:second", "Same"))
+        registry.register(spec("test:second"))
         assertEquals(first, registry.byPlainName("Same"))
     }
 
@@ -237,10 +237,10 @@ class NpcRegistryTest {
         }
     }
 
-    private fun spec(id: String, name: String): NpcSpec =
+    private fun spec(id: String): NpcSpec =
         NpcSpec(
             id = Identifier.parse(id),
-            name = NpcName.parse(name),
+            name = NpcName.parse("Same"),
             visible = true,
             modelId = null,
             voiceId = NpcSpec.DEFAULT_VOICE,

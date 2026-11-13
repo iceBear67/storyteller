@@ -31,7 +31,9 @@ class StorytellerSettingsTest {
     fun `settings file provides the default audience selector`() {
         val root = Files.createTempDirectory("storyteller-settings")
         try {
-            write(root, "data/storyteller/settings.json", """{"defaultAudienceSelector": "@a"}""")
+            val file = root.resolve("data/storyteller/settings.json")
+            Files.createDirectories(file.parent)
+            Files.writeString(file, """{"defaultAudienceSelector": "@a"}""", StandardCharsets.UTF_8)
             withManager(root) { manager ->
                 val settings = StorytellerSettingsRegistry().load(manager)
                 assertEquals("@a", settings.defaultAudienceSelector.text)
@@ -57,11 +59,5 @@ class StorytellerSettingsTest {
     private fun withManager(root: Path, action: (MultiPackResourceManager) -> Unit) {
         val location = PackLocationInfo("test", Component.literal("test"), PackSource.BUILT_IN, Optional.empty())
         MultiPackResourceManager(PackType.SERVER_DATA, listOf(PathPackResources(location, root))).use(action)
-    }
-
-    private fun write(root: Path, relativePath: String, content: String) {
-        val file = root.resolve(relativePath)
-        Files.createDirectories(file.parent)
-        Files.writeString(file, content, StandardCharsets.UTF_8)
     }
 }

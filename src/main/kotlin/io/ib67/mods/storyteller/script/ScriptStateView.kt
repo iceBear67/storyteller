@@ -198,7 +198,7 @@ internal class ScriptStateView(
         private val depth: Int,
     ) : ProxyArray {
 
-        override fun get(index: Long): Any? {
+        override fun get(index: Long): Any {
             checkActive()
             return toGuest(container[index.toInt()], depth)
         }

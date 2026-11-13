@@ -37,7 +37,7 @@ private class ParamArrayProxy(
     private val depth: Int,
 ) : ProxyArray {
 
-    override fun get(index: Long): Any? {
+    override fun get(index: Long): Any {
         val position = index.toInt()
         check(position >= 0 && position < tag.size()) { "param array index out of bounds: $index" }
         return toParamGuest(tag.get(position), depth)

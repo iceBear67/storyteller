@@ -38,7 +38,7 @@ class ScriptFunctionRegistry : SimplePreparableReloadListener<Map<String, Script
             .option("engine.WarnInterpreterOnly", "false")
             .option("js.esm-eval-returns-exports", "true")
             .build()
-        try {
+        validationContext.use {
             for ((identifier, resource) in resources) {
                 val source = Source.newBuilder(
                     "js",
@@ -80,8 +80,6 @@ class ScriptFunctionRegistry : SimplePreparableReloadListener<Map<String, Script
                     origins[id] = identifier
                 }
             }
-        } finally {
-            validationContext.close()
         }
         return loaded
     }

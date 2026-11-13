@@ -30,7 +30,7 @@ class BlockTrigger(
 
     init {
         noPhysics = true
-        setNoGravity(true)
+        isNoGravity = true
         isDebugMode = initialDebug
     }
 

@@ -31,19 +31,7 @@ class CharacterEvents(
         hand: InteractionHand,
         entity: Entity,
         hitResult: EntityHitResult?,
-    ): InteractionResult {
-        if (level !is ServerLevel || player !is ServerPlayer) {
-            return InteractionResult.PASS
-        }
-        if (player.isSpectator || !player.isWithinEntityInteractionRange(entity.boundingBox, 3.0)) {
-            return InteractionResult.PASS
-        }
-        if (entity !is Character) {
-            return InteractionResult.PASS
-        }
-        runCommand(player, entity.spec?.interactCommand.orEmpty())
-        return InteractionResult.SUCCESS
-    }
+    ): InteractionResult = handleCharacterInteraction(player, level, entity) { it.spec?.interactCommand.orEmpty() }
 
     private fun onAttackEntity(
         player: Player,
@@ -51,6 +39,13 @@ class CharacterEvents(
         hand: InteractionHand,
         entity: Entity,
         hitResult: EntityHitResult?,
+    ): InteractionResult = handleCharacterInteraction(player, level, entity) { it.spec?.attackCommand.orEmpty() }
+
+    private fun handleCharacterInteraction(
+        player: Player,
+        level: Level,
+        entity: Entity,
+        command: (Character) -> String,
     ): InteractionResult {
         if (level !is ServerLevel || player !is ServerPlayer) {
             return InteractionResult.PASS
@@ -61,7 +56,7 @@ class CharacterEvents(
         if (entity !is Character) {
             return InteractionResult.PASS
         }
-        runCommand(player, entity.spec?.attackCommand.orEmpty())
+        runCommand(player, command(entity))
         return InteractionResult.SUCCESS
     }
 

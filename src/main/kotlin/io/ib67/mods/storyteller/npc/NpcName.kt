@@ -2,7 +2,6 @@ package io.ib67.mods.storyteller.npc
 
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
-import net.minecraft.network.chat.MutableComponent
 import net.minecraft.network.chat.Style
 
 data class NpcName(

@@ -30,7 +30,7 @@ class InteractTrigger(
 
     init {
         noPhysics = true
-        setNoGravity(true)
+        isNoGravity = true
         isDebugMode = initialDebug
     }
 

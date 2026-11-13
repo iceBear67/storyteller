@@ -31,7 +31,7 @@ import net.minecraft.world.phys.EntityHitResult
 
 class TriggerEvents(
     private val commandExecutor: CommandExecutor,
-    private val debugToggle: DebugToggleEvent,
+    debugToggle: DebugToggleEvent,
     serverStarted: Event<ServerLifecycleEvents.ServerStarted>,
     useEntity: Event<UseEntityCallback>,
     attackEntity: Event<AttackEntityCallback>,
@@ -56,23 +56,7 @@ class TriggerEvents(
         hand: InteractionHand,
         entity: Entity,
         hitResult: EntityHitResult?,
-    ): InteractionResult {
-        if (level !is ServerLevel || player !is ServerPlayer) {
-            return InteractionResult.PASS
-        }
-        if (player.isSpectator || !player.isWithinEntityInteractionRange(entity.boundingBox, 3.0)) {
-            return InteractionResult.PASS
-        }
-        if (isTrigger(entity) && player.getItemInHand(hand).item == Items.DEBUG_STICK) {
-            showProperties(player, entity)
-            return InteractionResult.SUCCESS
-        }
-        if (entity !is InteractTrigger) {
-            return InteractionResult.PASS
-        }
-        runCommand(player, entity.interactCommand)
-        return InteractionResult.SUCCESS
-    }
+    ): InteractionResult = handleTriggerInteraction(player, level, hand, entity) { it.interactCommand }
 
     private fun onAttackEntity(
         player: Player,
@@ -80,6 +64,14 @@ class TriggerEvents(
         hand: InteractionHand,
         entity: Entity,
         hitResult: EntityHitResult?,
+    ): InteractionResult = handleTriggerInteraction(player, level, hand, entity) { it.attackCommand }
+
+    private fun handleTriggerInteraction(
+        player: Player,
+        level: Level,
+        hand: InteractionHand,
+        entity: Entity,
+        command: (InteractTrigger) -> String,
     ): InteractionResult {
         if (level !is ServerLevel || player !is ServerPlayer) {
             return InteractionResult.PASS
@@ -94,7 +86,7 @@ class TriggerEvents(
         if (entity !is InteractTrigger) {
             return InteractionResult.PASS
         }
-        runCommand(player, entity.attackCommand)
+        runCommand(player, command(entity))
         return InteractionResult.SUCCESS
     }
 
