@@ -54,7 +54,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 - `script`：数据包 JavaScript 脚本函数的注册、执行与状态视图。
 - `state`：玩家状态与全局状态的加载、保存。
 - `util`：`TypedKey` 与 `TypedKeyMap`。
-- 根包：入口 `Storyteller`、`KnownKeys`、`DebugToggleEvent`。
+- 根包：入口 `Storyteller`、`ActionEvents.kt` 中的 `renderDialogue` 与 `playCharacterSpeech`、`KnownKeys`、`DebugToggleEvent`。
 
 ## 对话脚本
 
@@ -95,7 +95,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 动作渲染由 `ActionRenderer` 接口负责。`SimpleDialogueTextRenderer` 只处理对白动作，按人物名称分配颜色，正文为白色，没有人物时正文为灰色；`NpcDialogueTextRenderer` 继承它，通过 `NpcRegistry` 把说话人名称替换成 NPC 定义里的带样式名称；`DebugActionRenderer` 包裹另一个实现；对白动作只有带条件、点击命令、颜色代码或内联命令时才在下一行追加灰色调试文本，命令与等待动作始终追加。
 
-`Storyteller` 通过方法引用把 `renderAction` 注册到 `ActionTickEvent`，渲染与发送逻辑不放在 `DialogSessionRunner` 内。`/st debug` 切换全局调试状态，需要游戏管理员权限。`DebugToggleEvent` 把新状态通知给注册的组件；调试状态开启时，`renderAction` 使用 `DebugActionRenderer` 渲染动作。`/st debug dump` 打印执行玩家的玩家状态，`dump global` 与 `dump frame` 分别打印全局状态与当前 frame。每个 `键=值` 条目按每行最多 50 字符排版，键为白色，值为灰色。`/st debug trace` 按 frame 列表顺序打印执行玩家的全部 frame，每行包含序号、脚本 ID、对话 ID、动作下标与已执行游戏刻。`/st debug suspend` 切换执行玩家的挂起标记。
+`Storyteller` 把顶层方法 `renderDialogue` 注册到 `ActionTickEvent`，渲染与发送逻辑不放在 `DialogSessionRunner` 内。`/st debug` 切换全局调试状态，需要游戏管理员权限。`DebugToggleEvent` 把新状态通知给注册的组件；调试状态开启时，`renderDialogue` 使用 `DebugActionRenderer` 渲染动作。`/st debug dump` 打印执行玩家的玩家状态，`dump global` 与 `dump frame` 分别打印全局状态与当前 frame。每个 `键=值` 条目按每行最多 50 字符排版，键为白色，值为灰色。`/st debug trace` 按 frame 列表顺序打印执行玩家的全部 frame，每行包含序号、脚本 ID、对话 ID、动作下标与已执行游戏刻。`/st debug suspend` 切换执行玩家的挂起标记。
 
 `update`、`get`、`delete` 的键名参数会补全对应状态里已有的键；`global` 分支补全全局状态，其他分支补全玩家状态。
 
@@ -141,7 +141,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 `storyteller:character` 实体继承 `Mob`，关闭 AI、重力与物理推动，保持静止，设为持久存在，可以被选中，不接受伤害。NBT 字段 `npc` 保存 NPC ID，`customName` 使用原版字段。实体每个游戏刻重新读取 NPC 定义，定义实例变化时更新同步的模型 ID 与可见状态。有效名称优先取 `customName`，否则取定义里的名称。`CharacterEvents` 在交互与攻击时执行定义里的 `interact`、`attack` 命令，以玩家为执行者，并阻止原版交互与伤害。
 
-`CharacterSpeech` 监听 `ActionTickEvent`，在对白动作开始的那个游戏刻查找执行玩家半径 32 格内名称匹配的角色，选择最近的一个，让它转向玩家、挥动主手并在自身位置播放 `voice`。模型通过同步的实体类型 ID 交给客户端；`CharacterRenderer` 按模型缓存一个代理实体，把角色位置、朝向与挥手状态复制给它，再用原实体渲染器提交模型。空模型与 `minecraft:player` 使用 `ClientMannequin`。
+顶层方法 `playCharacterSpeech` 监听 `ActionTickEvent`，在对白动作开始的那个游戏刻查找执行玩家半径 32 格内名称匹配的角色，选择最近的一个，让它转向玩家、挥动主手并在自身位置播放 `voice`。模型通过同步的实体类型 ID 交给客户端；`CharacterRenderer` 按模型缓存一个代理实体，把角色位置、朝向与挥手状态复制给它，再用原实体渲染器提交模型。空模型与 `minecraft:player` 使用 `ClientMannequin`。
 
 ## Mixin 配置
 

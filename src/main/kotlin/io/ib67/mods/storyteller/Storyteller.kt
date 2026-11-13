@@ -6,16 +6,13 @@ import io.ib67.mods.storyteller.commands.ScriptCommands
 import io.ib67.mods.storyteller.commands.ScriptRunCommand
 import io.ib67.mods.storyteller.commands.StateSelectorOptions
 import io.ib67.mods.storyteller.commands.StorytellerCommands
-import io.ib67.mods.storyteller.dialog.CommandInvocation
 import io.ib67.mods.storyteller.dialog.CommandTokenRegistry
 import io.ib67.mods.storyteller.dialog.DialogScriptRegistry
-import io.ib67.mods.storyteller.dialog.DialogueAction
 import io.ib67.mods.storyteller.dialog.runner.ActionRenderer
 import io.ib67.mods.storyteller.dialog.runner.CommandExecutor
 import io.ib67.mods.storyteller.dialog.runner.DebugActionRenderer
 import io.ib67.mods.storyteller.dialog.runner.NpcDialogueTextRenderer
 import io.ib67.mods.storyteller.dialog.runner.ScriptConditionEvaluator
-import io.ib67.mods.storyteller.dialog.session.ActionTickContext
 import io.ib67.mods.storyteller.dialog.session.ActionTickEvent
 import io.ib67.mods.storyteller.dialog.session.DialogDirector
 import io.ib67.mods.storyteller.dialog.session.DialogSessionRunner
@@ -27,7 +24,6 @@ import io.ib67.mods.storyteller.entity.InteractTrigger
 import io.ib67.mods.storyteller.entity.TriggerEvents
 import io.ib67.mods.storyteller.net.DebugStateBroadcaster
 import io.ib67.mods.storyteller.net.DebugStatePayload
-import io.ib67.mods.storyteller.npc.CharacterSpeech
 import io.ib67.mods.storyteller.npc.NpcRegistry
 import io.ib67.mods.storyteller.script.ScriptFunctionRegistry
 import io.ib67.mods.storyteller.script.ScriptFunctionRunner
@@ -50,7 +46,6 @@ import net.minecraft.commands.synchronization.SingletonArgumentInfo
 import net.minecraft.core.Registry
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
-import net.minecraft.network.chat.ClickEvent
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.packs.PackType
@@ -94,7 +89,10 @@ class Storyteller : ModInitializer {
     init {
         CommandTokenRegistry.bind(dialogScripts.reloadEvent)
         StateSelectorOptions(stateManager, conditionEvaluator)
-        actionTickEvent.register(::renderAction)
+        actionTickEvent.register {
+            renderDialogue(it, actionRenderer, debugActionRenderer, debugToggle, commandExecutor)
+        }
+        actionTickEvent.register(::playCharacterSpeech)
         DialogSessionRunner(
             conditionEvaluator,
             commandExecutor,
@@ -105,7 +103,6 @@ class Storyteller : ModInitializer {
             actionTickEvent,
             ServerTickEvents.END_SERVER_TICK,
         )
-        CharacterSpeech(actionTickEvent)
         TriggerEvents(
             commandExecutor,
             debugToggle,
@@ -129,36 +126,6 @@ class Storyteller : ModInitializer {
         )
         ActionCommands(commandExecutor, stateManager, CommandRegistrationCallback.EVENT)
         WorldAnnouncementBroadcaster(debugToggle, ServerTickEvents.END_SERVER_TICK)
-    }
-
-    private fun renderAction(context: ActionTickContext) {
-        if (context.ticksSinceAction != 0) {
-            return
-        }
-        val action = context.action
-        val player = context.player
-        val renderer = if (debugToggle.enabled) debugActionRenderer else actionRenderer
-        val component = renderer.render(action) { commands -> commandExecutor.capture(player, commands) }
-            ?: return
-        val recipients = commandExecutor.findAudience(player, action.audienceSelector.selector)
-        if (action is DialogueAction) {
-            val clickCommand = action.clickCommand
-            if (clickCommand != null) {
-                val token = when (clickCommand) {
-                    is CommandInvocation.Tokenized -> clickCommand.token
-                    is CommandInvocation.Raw -> throw IllegalStateException("Click command is not tokenized")
-                }
-                for (recipient in recipients) {
-                    CommandTokenRegistry.resetConsumed(recipient.uuid, token)
-                }
-                component.style = component.style.withClickEvent(
-                    ClickEvent.RunCommand("st run_action $token"),
-                )
-            }
-        }
-        for (recipient in recipients) {
-            recipient.sendSystemMessage(component.copy())
-        }
     }
 
     private fun registerTriggerEntities() {
