@@ -2,13 +2,13 @@ package io.ib67.mods.storyteller.dialog.runner
 
 import io.ib67.mods.storyteller.dialog.Action
 import io.ib67.mods.storyteller.dialog.DialogueAction
-import io.ib67.mods.storyteller.dialog.TextSegment
+import io.ib67.mods.storyteller.dialog.toComponent
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
 import net.minecraft.network.chat.Style
 
-class DefaultDialogueTextRenderer : ActionRenderer {
+open class SimpleDialogueTextRenderer : ActionRenderer {
 
     private val speakerColors = mutableMapOf<String, ChatFormatting>()
     private var nextSpeakerColor = 0
@@ -20,25 +20,13 @@ class DefaultDialogueTextRenderer : ActionRenderer {
             if (dialogue.speaker == null) ChatFormatting.GRAY else ChatFormatting.WHITE,
         )
         dialogue.speaker?.let { speaker ->
-            result.append(Component.literal("$speaker: ").withStyle(speakerColor(speaker)))
+            result.append(speakerLabel(speaker).withStyle(speakerColor(speaker)))
         }
-        var style = baseStyle
-        for (segment in dialogue.text) {
-            when (segment) {
-                is TextSegment.Literal -> result.append(Component.literal(segment.text).setStyle(style))
-                is TextSegment.Color -> {
-                    val format = checkNotNull(ChatFormatting.getByCode(segment.code)) {
-                        "Invalid color code: ${segment.code}"
-                    }
-                    style = if (format == ChatFormatting.RESET) baseStyle else style.applyLegacyFormat(format)
-                }
-                is TextSegment.InlineCommand -> result.append(
-                    Component.literal(inlineOutput(segment.commands)).setStyle(style),
-                )
-            }
-        }
+        result.append(dialogue.text.toComponent(baseStyle, inlineOutput))
         return result
     }
+
+    protected open fun speakerLabel(speaker: String): MutableComponent = Component.literal("$speaker: ")
 
     private fun speakerColor(speaker: String): ChatFormatting =
         speakerColors.getOrPut(speaker) {

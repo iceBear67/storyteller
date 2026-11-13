@@ -11,9 +11,9 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 
-class DefaultDialogueTextRendererTest {
+class SimpleDialogueTextRendererTest {
 
-    private val renderer = DefaultDialogueTextRenderer()
+    private val renderer = SimpleDialogueTextRenderer()
 
     @Test
     fun `speaker and literal text are rendered`() {
@@ -22,7 +22,7 @@ class DefaultDialogueTextRendererTest {
         ) { error("Inline command must not be called") }!!
         assertEquals("Alice: Hello, world", component.string)
         assertNotEquals(WHITE, component.siblings[0].style)
-        assertEquals(WHITE, component.siblings[1].style)
+        assertEquals(WHITE, component.siblings[1].siblings[0].style)
     }
 
     @Test
@@ -46,7 +46,7 @@ class DefaultDialogueTextRendererTest {
             dialogue(null, listOf(TextSegment.Literal("It is raining"))),
         ) { error("Inline command must not be called") }!!
         assertEquals("It is raining", component.string)
-        assertEquals(GRAY, component.siblings[0].style)
+        assertEquals(GRAY, component.siblings[0].siblings[0].style)
     }
 
     @Test
@@ -64,9 +64,9 @@ class DefaultDialogueTextRendererTest {
             ),
         ) { error("Inline command must not be called") }!!
         assertEquals("Alice: redtextend", component.string)
-        assertEquals(WHITE, component.siblings[1].style)
-        assertEquals(RED, component.siblings[2].style)
-        assertEquals(WHITE, component.siblings[3].style)
+        assertEquals(WHITE, component.siblings[1].siblings[0].style)
+        assertEquals(RED, component.siblings[1].siblings[1].style)
+        assertEquals(WHITE, component.siblings[1].siblings[2].style)
     }
 
     @Test
@@ -81,8 +81,8 @@ class DefaultDialogueTextRendererTest {
             "42"
         }!!
         assertEquals("Alice: Score: 42", component.string)
-        assertEquals(WHITE, component.siblings[1].style)
-        assertEquals(WHITE, component.siblings[2].style)
+        assertEquals(WHITE, component.siblings[1].siblings[0].style)
+        assertEquals(WHITE, component.siblings[1].siblings[1].style)
     }
 
     @Test
@@ -99,8 +99,8 @@ class DefaultDialogueTextRendererTest {
             ),
         ) { error("Inline command must not be called") }!!
         assertEquals("boldplain", component.string)
-        assertEquals(GRAY_BOLD, component.siblings[0].style)
-        assertEquals(GRAY, component.siblings[1].style)
+        assertEquals(GRAY_BOLD, component.siblings[0].siblings[0].style)
+        assertEquals(GRAY, component.siblings[0].siblings[1].style)
     }
 
     private fun dialogue(speaker: String?, text: List<TextSegment>): DialogueAction =

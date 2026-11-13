@@ -1,8 +1,23 @@
 package io.ib67.mods.storyteller.dialog
 
-sealed interface Action
+import net.minecraft.ChatFormatting
+import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.MutableComponent
+import net.minecraft.network.chat.Style
+
+sealed interface Action {
+    val condition: Condition?
+    val audienceSelector: ParsedSelector
+}
 
 data class DividerAction(val name: String) : Action {
+
+    override val condition: Condition?
+        get() = null
+
+    override val audienceSelector: ParsedSelector =
+        ParsedSelector.parse(CommandCall.DEFAULT_SELECTOR)
+
     override fun toString(): String = "--- $name"
 }
 
@@ -21,12 +36,12 @@ sealed interface CommandInvocation {
 }
 
 data class DialogueAction(
-    val condition: Condition?,
+    override val condition: Condition?,
     val speaker: String?,
     val text: List<TextSegment>,
     val clickCommand: CommandInvocation?,
     val audience: String? = null,
-    val audienceSelector: ParsedSelector =
+    override val audienceSelector: ParsedSelector =
         audience?.let(ParsedSelector::parse) ?: ParsedSelector.parse(CommandCall.DEFAULT_SELECTOR),
 ) : Action {
 
@@ -49,8 +64,8 @@ data class DialogueAction(
 
 data class CommandAction(
     val invocation: CommandInvocation,
-    val condition: Condition? = null,
-    val parsedSelector: ParsedSelector = when (invocation) {
+    override val condition: Condition? = null,
+    override val audienceSelector: ParsedSelector = when (invocation) {
         is CommandInvocation.Raw -> ParsedSelector.parse(invocation.call.selector)
         is CommandInvocation.Tokenized -> throw IllegalStateException("Command action is not raw")
     },
@@ -63,10 +78,10 @@ data class CommandAction(
 }
 
 data class WaitAction(
-    val condition: Condition?,
+    override val condition: Condition?,
     val timeoutTicks: Int?,
     val audience: String? = null,
-    val audienceSelector: ParsedSelector =
+    override val audienceSelector: ParsedSelector =
         audience?.let(ParsedSelector::parse) ?: ParsedSelector.parse(CommandCall.DEFAULT_SELECTOR),
 ) : Action {
 
@@ -97,4 +112,27 @@ sealed interface TextSegment {
     data class Literal(val text: String) : TextSegment
     data class Color(val code: Char) : TextSegment
     data class InlineCommand(val commands: List<String>) : TextSegment
+}
+
+fun List<TextSegment>.toComponent(
+    baseStyle: Style,
+    inlineOutput: (List<String>) -> String,
+): MutableComponent {
+    val result = Component.empty()
+    var style = baseStyle
+    for (segment in this) {
+        when (segment) {
+            is TextSegment.Literal -> result.append(Component.literal(segment.text).setStyle(style))
+            is TextSegment.Color -> {
+                val format = checkNotNull(ChatFormatting.getByCode(segment.code)) {
+                    "Invalid color code: ${segment.code}"
+                }
+                style = if (format == ChatFormatting.RESET) baseStyle else style.applyLegacyFormat(format)
+            }
+            is TextSegment.InlineCommand -> result.append(
+                Component.literal(inlineOutput(segment.commands)).setStyle(style),
+            )
+        }
+    }
+    return result
 }

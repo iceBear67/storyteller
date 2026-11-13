@@ -26,7 +26,7 @@ class DebugActionRendererTest {
         }
     }
 
-    private val renderer = DebugActionRenderer(DefaultDialogueTextRenderer())
+    private val renderer = DebugActionRenderer(SimpleDialogueTextRenderer())
 
     @Test
     fun `debug output adds the action text on the next line`() {

@@ -62,7 +62,7 @@ class WaitActionPass : DialogScriptPass {
                 action.condition,
                 if (timeout.isEmpty()) null else timeout.toInt(),
                 invocation.call.selector,
-                action.parsedSelector,
+                action.audienceSelector,
             )
             start = index + 1
         }

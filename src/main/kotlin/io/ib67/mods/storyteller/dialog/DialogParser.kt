@@ -315,7 +315,7 @@ class DialogParser(
         return CommandAction(
             invocation = CommandInvocation.Raw(CommandCall(commands = commands, selector = selector)),
             condition = condition,
-            parsedSelector = parseSelector(lineNumber, selector),
+            audienceSelector = parseSelector(lineNumber, selector),
         )
     }
 

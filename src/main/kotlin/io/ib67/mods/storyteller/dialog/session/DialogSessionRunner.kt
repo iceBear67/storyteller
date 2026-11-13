@@ -8,22 +8,18 @@ import io.ib67.mods.storyteller.dialog.Condition
 import io.ib67.mods.storyteller.dialog.DialogScriptRegistry
 import io.ib67.mods.storyteller.dialog.DialogueAction
 import io.ib67.mods.storyteller.dialog.DividerAction
-import io.ib67.mods.storyteller.dialog.ParsedSelector
 import io.ib67.mods.storyteller.dialog.TextSegment
 import io.ib67.mods.storyteller.dialog.WaitAction
 import io.ib67.mods.storyteller.DebugToggleEvent
 import io.ib67.mods.storyteller.KnownKeys
 import io.ib67.mods.storyteller.LOGGER
-import io.ib67.mods.storyteller.dialog.runner.ActionRenderer
 import io.ib67.mods.storyteller.dialog.runner.CommandExecutor
 import io.ib67.mods.storyteller.dialog.runner.ConditionEvaluationException
 import io.ib67.mods.storyteller.dialog.runner.ConditionEvaluator
-import io.ib67.mods.storyteller.dialog.runner.DebugActionRenderer
 import io.ib67.mods.storyteller.state.StateManager
 import net.fabricmc.fabric.api.event.Event
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.minecraft.ChatFormatting
-import net.minecraft.network.chat.ClickEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
@@ -31,19 +27,15 @@ import net.minecraft.server.level.ServerPlayer
 class DialogSessionRunner(
     private val conditionEvaluator: ConditionEvaluator,
     private val commandExecutor: CommandExecutor,
-    private val actionRenderer: ActionRenderer,
     private val debugToggle: DebugToggleEvent,
     private val stateManager: StateManager,
     private val director: DialogDirector,
     private val dialogScripts: DialogScriptRegistry,
+    private val actionTickEvent: ActionTickEvent,
     serverTick: Event<ServerTickEvents.EndTick>,
 ) {
 
-    private val debugActionRenderer = DebugActionRenderer(actionRenderer)
-    private var renderer: ActionRenderer = actionRenderer
-
     init {
-        debugToggle.register { enabled -> renderer = if (enabled) debugActionRenderer else actionRenderer }
         serverTick.register(::tick)
     }
 
@@ -89,13 +81,20 @@ class DialogSessionRunner(
         frame: DialogFrame,
         action: Action,
         ticksSinceAction: Int,
-    ): Boolean =
+    ): Boolean {
         try {
-            when (action) {
-                is DividerAction -> throw IllegalArgumentException("Divider cannot be executed as an action: ${action.name}")
-                is DialogueAction -> tickDialogue(player, action, ticksSinceAction)
+            if (action is DividerAction) {
+                throw IllegalArgumentException("Divider cannot be executed as an action: ${action.name}")
+            }
+            if (ticksSinceAction == 0 && !passes(player, action.condition)) {
+                return true
+            }
+            actionTickEvent.fire(ActionTickContext(player, frame, action, ticksSinceAction))
+            return when (action) {
+                is DialogueAction -> tickDialogue(action, ticksSinceAction)
                 is CommandAction -> tickCommand(player, action, ticksSinceAction)
-                is WaitAction -> tickWait(player, action, ticksSinceAction)
+                is WaitAction -> tickWait(action, ticksSinceAction)
+                is DividerAction -> throw IllegalArgumentException("Divider cannot be executed as an action: ${action.name}")
             }
         } catch (exception: ConditionEvaluationException) {
             stateManager.playerState(player).markSuspended()
@@ -108,16 +107,11 @@ class DialogSessionRunner(
                     online.sendSystemMessage(message)
                 }
             }
-            false
+            return false
         }
+    }
 
-    private fun tickDialogue(player: ServerPlayer, action: DialogueAction, ticksSinceAction: Int): Boolean {
-        if (ticksSinceAction == 0) {
-            if (!passes(player, action.condition)) {
-                return true
-            }
-            renderAction(player, action, action.audienceSelector)
-        }
+    private fun tickDialogue(action: DialogueAction, ticksSinceAction: Int): Boolean {
         var length = 0
         val speaker = action.speaker
         if (speaker != null) {
@@ -137,53 +131,17 @@ class DialogSessionRunner(
                 ?: throw IllegalStateException("Unknown command token: ${invocation.token}")
             is CommandInvocation.Raw -> throw IllegalStateException("Command action is not tokenized")
         }
-        if (ticksSinceAction == 0) {
-            if (!passes(player, action.condition)) {
-                return true
-            }
-            renderAction(player, action, action.parsedSelector)
-        }
         if (ticksSinceAction >= call.commands.size) {
             return true
         }
-        if (!commandExecutor.run(player, action.parsedSelector.selector, call.commands[ticksSinceAction])) {
+        if (!commandExecutor.run(player, action.audienceSelector.selector, call.commands[ticksSinceAction])) {
             return true
         }
         return ticksSinceAction + 1 >= call.commands.size
     }
 
-    private fun tickWait(player: ServerPlayer, action: WaitAction, ticksSinceAction: Int): Boolean {
-        if (ticksSinceAction == 0) {
-            if (!passes(player, action.condition)) {
-                return true
-            }
-            renderAction(player, action, action.audienceSelector)
-        }
+    private fun tickWait(action: WaitAction, ticksSinceAction: Int): Boolean {
         return action.timeoutTicks != null && ticksSinceAction + 1 >= action.timeoutTicks
-    }
-
-    private fun renderAction(player: ServerPlayer, action: Action, audienceSelector: ParsedSelector) {
-        val component = renderer.render(action) { commands -> commandExecutor.capture(player, commands) }
-            ?: return
-        val recipients = commandExecutor.findAudience(player, audienceSelector.selector)
-        if (action is DialogueAction) {
-            val clickCommand = action.clickCommand
-            if (clickCommand != null) {
-                val token = when (clickCommand) {
-                    is CommandInvocation.Tokenized -> clickCommand.token
-                    is CommandInvocation.Raw -> throw IllegalStateException("Click command is not tokenized")
-                }
-                for (recipient in recipients) {
-                    CommandTokenRegistry.resetConsumed(recipient.uuid, token)
-                }
-                component.style = component.style.withClickEvent(
-                    ClickEvent.RunCommand("st run_action $token"),
-                )
-            }
-        }
-        for (recipient in recipients) {
-            recipient.sendSystemMessage(component.copy())
-        }
     }
 
     private fun passes(player: ServerPlayer, condition: Condition?): Boolean {

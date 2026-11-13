@@ -39,7 +39,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 `loom { splitEnvironmentSourceSets() }` 把代码分成两个源集，二者在 `loom.mods` 中共同注册为模组 `storyteller`：
 
 - `src/main`：通用代码，服务端与客户端都会加载。入口类 `io.ib67.mods.storyteller.Storyteller` 实现 `ModInitializer`。
-- `src/client`：仅客户端代码。入口类 `io.ib67.mods.storyteller.client.StorytellerClient` 实现 `ClientModInitializer`，目前没有客户端逻辑。
+- `src/client`：仅客户端代码。入口类 `io.ib67.mods.storyteller.client.StorytellerClient` 实现 `ClientModInitializer`，为触发实体注册 `NoopRenderer`，为 `Character` 注册 `CharacterRenderer`。
 
 入口点在 `src/main/resources/fabric.mod.json` 的 `entrypoints` 中声明。通用代码不能引用客户端源集里的类，客户端源集可以引用通用源集。
 
@@ -48,8 +48,9 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 - `dialog`：对话模型（`Action`、`Dialog`、`DialogScript`）、`DialogParser` 与 `DialogScriptRegistry`。
 - `dialog/runner`：条件求值、动作渲染与命令执行。
 - `commands`：`/st` 根命令、脚本命令、点击命令入口、`DialogRefArgument` 与 `StateSelectorOptions`。
-- `dialog/session`：对话 frame、`DialogDirector` 与按游戏刻推进的对话会话，包括动作执行。
-- `entity`：三种触发实体的定义、实体类型注册与事件处理。
+- `dialog/session`：对话 frame、`DialogDirector`、按游戏刻推进的对话会话与 `ActionTickEvent`。
+- `entity`：三种触发实体、`Character` 实体与事件处理。
+- `npc`：NPC 定义解析、`NpcRegistry`、角色说话反馈。
 - `script`：数据包 JavaScript 脚本函数的注册、执行与状态视图。
 - `state`：玩家状态与全局状态的加载、保存。
 - `util`：`TypedKey` 与 `TypedKeyMap`。
@@ -90,11 +91,11 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 `Storyteller` 在初始化时创建全部组件，并通过构造函数注入依赖。`DialogDirector` 管理每个玩家的 `DialogFrame` 列表：每个对话进入时压入一个 frame，动作耗尽时弹出并恢复下层 frame。`pushDialog` 接受 `allowedContinuation`；列表非空时只能进入列表中的 `DialogRef`。`DialogSessionRunner` 每个游戏刻只处理顶层 frame，检查 `nextActionTick` 后按动作类型推进，执行结束后按对象身份更新原来的 frame。
 
-`DialogSessionRunner` 按动作类型推进：对白动作在开始时求值条件，渲染一次文本，然后等待显示时长；显示时长为基础 20 游戏刻，加上人物名称与字面文本的长度，最多 200 游戏刻。命令动作在条件通过后每个游戏刻执行一条命令。分界线不会被执行。
+`DialogSessionRunner` 在动作开始的那个游戏刻统一判断 `Action.condition`，条件不通过时结束本次动作，通过时触发 `ActionTickEvent`，随后按动作类型推进。对白动作等待显示时长，显示时长为基础 20 游戏刻，加上人物名称与字面文本的长度，最多 200 游戏刻。命令动作每个游戏刻执行一条命令。分界线不会被执行。`ActionTickEvent` 在每个动作游戏刻触发，监听器通过 `ticksSinceAction` 区分动作开始与后续推进。
 
-动作渲染由 `ActionRenderer` 接口负责。`DefaultDialogueTextRenderer` 只处理对白动作，按人物名称分配颜色，正文为白色，没有人物时正文为灰色；`DebugActionRenderer` 包裹另一个实现；对白动作只有带条件、点击命令、颜色代码或内联命令时才在下一行追加灰色调试文本，命令与等待动作始终追加。
+动作渲染由 `ActionRenderer` 接口负责。`SimpleDialogueTextRenderer` 只处理对白动作，按人物名称分配颜色，正文为白色，没有人物时正文为灰色；`NpcDialogueTextRenderer` 继承它，通过 `NpcRegistry` 把说话人名称替换成 NPC 定义里的带样式名称；`DebugActionRenderer` 包裹另一个实现；对白动作只有带条件、点击命令、颜色代码或内联命令时才在下一行追加灰色调试文本，命令与等待动作始终追加。
 
-`/st debug` 切换全局调试状态，需要游戏管理员权限。`DebugToggleEvent` 把新状态通知给注册的组件；调试状态开启时，`DialogSessionRunner` 改用 `DebugActionRenderer` 渲染动作。`/st debug dump` 打印执行玩家的玩家状态，`dump global` 与 `dump frame` 分别打印全局状态与当前 frame。每个 `键=值` 条目按每行最多 50 字符排版，键为白色，值为灰色。`/st debug trace` 按 frame 列表顺序打印执行玩家的全部 frame，每行包含序号、脚本 ID、对话 ID、动作下标与已执行游戏刻。`/st debug suspend` 切换执行玩家的挂起标记。
+`Storyteller` 通过方法引用把 `renderAction` 注册到 `ActionTickEvent`，渲染与发送逻辑不放在 `DialogSessionRunner` 内。`/st debug` 切换全局调试状态，需要游戏管理员权限。`DebugToggleEvent` 把新状态通知给注册的组件；调试状态开启时，`renderAction` 使用 `DebugActionRenderer` 渲染动作。`/st debug dump` 打印执行玩家的玩家状态，`dump global` 与 `dump frame` 分别打印全局状态与当前 frame。每个 `键=值` 条目按每行最多 50 字符排版，键为白色，值为灰色。`/st debug trace` 按 frame 列表顺序打印执行玩家的全部 frame，每行包含序号、脚本 ID、对话 ID、动作下标与已执行游戏刻。`/st debug suspend` 切换执行玩家的挂起标记。
 
 `update`、`get`、`delete` 的键名参数会补全对应状态里已有的键；`global` 分支补全全局状态，其他分支补全玩家状态。
 
@@ -122,9 +123,25 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 - `storyteller:interact_trigger`：NBT 字段 `runAttack` 与 `runInteract`。服务端在 `UseEntityCallback` 与 `AttackEntityCallback` 中处理，跳过旁观玩家并检查原版交互距离，交互与攻击都会阻止原版处理，实体不受伤。
 - `storyteller:block_trigger`：NBT 字段 `runPlace` 与 `runBreak`，方块位置取实体的 `blockPosition()`。破坏事件在方块移除后运行 `runBreak`；放置事件只处理手持 `BlockItem` 的情况，方块类型发生变化且新方块对应该物品时，在服务器任务队列中运行 `runPlace`。
 
-实体类型在 `Storyteller.onInitialize` 中注册，事件监听由 `Storyteller.init` 构造的 `TriggerEvents` 注册。客户端在 `StorytellerClient` 中为三个实体类型注册 `NoopRenderer`。
+实体类型在 `Storyteller.onInitialize` 中注册，事件监听由 `Storyteller.init` 构造的 `TriggerEvents` 注册。客户端在 `StorytellerClient` 中为三个实体类型注册 `NoopRenderer`，为 `Character` 注册 `CharacterRenderer`。
 
-`/st debug` 切换调试状态时，`TriggerEvents` 遍历已加载的触发实体，把同步字段 `debugMode` 写成新状态。客户端 `TriggerDebugRenderer` 在 `LevelRenderEvents.BEFORE_GIZMOS` 中为 `debugMode` 为真的实体绘制线框：碰撞区域、交互实体包围盒与方块位置使用不同颜色。`CollisionTrigger` 与 `BlockTrigger` 的 `isPickable` 只在 `debugMode` 为真时返回真，调试状态下可以用调试棒选中。玩家手持调试棒与触发实体交互时，`TriggerEvents` 把实体属性发到聊天栏；`BlockTrigger` 也可以直接对所在方块使用调试棒查看属性。
+`/st debug` 切换调试状态时，`DebugToggleEvent` 通知 `DebugStateBroadcaster`，后者通过 `DebugStatePayload` 把新状态发给全部玩家，玩家加入时也会收到当前状态。客户端把状态保存在 `DebugState` 中。`TriggerDebugRenderer` 在 `LevelRenderEvents.BEFORE_GIZMOS` 中按 `DebugState` 绘制线框：碰撞区域、交互实体包围盒、方块位置与 `Character` 包围盒使用不同颜色，渲染不再依赖实体自己的同步字段。
+
+`TriggerEvents` 仍然把 `debugMode` 写进已加载的触发实体，供服务端 `isPickable` 与调试棒交互使用；新加载的触发实体在构造时读取当时的调试状态，所以未加载区块中的实体在加载后也能得到正确状态。`CollisionTrigger` 与 `BlockTrigger` 的 `isPickable` 只在 `debugMode` 为真时返回真，调试状态下可以用调试棒选中。玩家手持调试棒与触发实体交互时，`TriggerEvents` 把实体属性发到聊天栏；`BlockTrigger` 也可以直接对所在方块使用调试棒查看属性。
+
+`CharacterRenderer` 在 `DebugState` 开启时给代理渲染状态写入 `outlineColor`，代理模型会走原版实体轮廓通道，得到类似发光效果的轮廓；同时 `TriggerDebugRenderer` 给角色画琥珀色包围盒。调试状态不写进 `Character` 的实体数据，未加载区块中的角色不受影响。
+
+## NPC 系统
+
+`NpcRegistry` 是服务端数据包重载监听器，注册 ID 为 `storyteller:npc_specs`。它读取 `data/<命名空间>/npc/` 下的 `.json` 文件，允许子目录；NPC ID 使用完整命名空间标识，例如 `data/mypack/npc/elder.json` 的 ID 是 `mypack:elder`。定义字段为 `name`、`extends`、`visible`、`model.id`、`voice`、`events.attack`、`events.interact`，所有字段可选。`visible` 默认 `true`，`model` 为空时使用 mannequin，`voice` 默认 `minecraft:entity.villager.ambient`，事件命令默认空字符串。
+
+`extends` 逐字段继承父定义，子定义出现的字段覆盖父定义。父定义缺失、继承形成环、未知字段、未知实体类型、未知声音事件都会让重载失败。名称使用 `&` 或 `§` 格式代码，解析后同时保存带样式 `Component` 与去除样式后的纯文本。多个定义可以共享去除样式后的名称，`NpcRegistry` 按 ID 排序保留第一个用于对白名称解析。
+
+`NpcDialogueTextRenderer` 通过 `NpcRegistry` 把说话人的纯文本名称替换成定义里的带样式名称，仍然保留自动分配的说话人颜色。对白说话人没有对应 NPC 时使用原文。
+
+`storyteller:character` 实体继承 `Mob`，关闭 AI、重力与物理推动，保持静止，设为持久存在，可以被选中，不接受伤害。NBT 字段 `npc` 保存 NPC ID，`customName` 使用原版字段。实体每个游戏刻重新读取 NPC 定义，定义实例变化时更新同步的模型 ID 与可见状态。有效名称优先取 `customName`，否则取定义里的名称。`CharacterEvents` 在交互与攻击时执行定义里的 `interact`、`attack` 命令，以玩家为执行者，并阻止原版交互与伤害。
+
+`CharacterSpeech` 监听 `ActionTickEvent`，在对白动作开始的那个游戏刻查找执行玩家半径 32 格内名称匹配的角色，选择最近的一个，让它转向玩家、挥动主手并在自身位置播放 `voice`。模型通过同步的实体类型 ID 交给客户端；`CharacterRenderer` 按模型缓存一个代理实体，把角色位置、朝向与挥手状态复制给它，再用原实体渲染器提交模型。空模型与 `minecraft:player` 使用 `ClientMannequin`。
 
 ## Mixin 配置
 

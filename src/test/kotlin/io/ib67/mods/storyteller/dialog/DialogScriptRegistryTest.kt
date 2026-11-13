@@ -145,7 +145,7 @@ class DialogScriptRegistryTest {
             ),
         )
         val action = registry.get("parsed-selectors")!!.defaultDialog.actions.single() as CommandAction
-        assertEquals("@a", action.parsedSelector.text)
+        assertEquals("@a", action.audienceSelector.text)
     }
 
     @Test
