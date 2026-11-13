@@ -1,7 +1,6 @@
 package io.ib67.mods.storyteller.commands
 
 import com.mojang.brigadier.CommandDispatcher
-import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import com.mojang.brigadier.suggestion.Suggestions
@@ -37,7 +36,7 @@ class ScriptRunCommand(
                 Commands.literal("run")
                     .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                     .then(
-                        Commands.argument("script", StringArgumentType.string())
+                        Commands.argument("script", ScriptFunctionArgument())
                             .suggests(::suggestScripts)
                             .executes { context -> run(context, CompoundTag()) }
                             .then(
@@ -52,7 +51,7 @@ class ScriptRunCommand(
     }
 
     private fun run(context: CommandContext<CommandSourceStack>, param: CompoundTag): Int {
-        val scriptId = StringArgumentType.getString(context, "script")
+        val scriptId = context.getArgument("script", String::class.java)
         val script = scripts.get(scriptId) ?: throw UNKNOWN_SCRIPT_ERROR.create()
         val source = context.source
         val state = source.player?.let(stateManager::playerState)
@@ -70,10 +69,10 @@ class ScriptRunCommand(
         context: CommandContext<CommandSourceStack>,
         builder: SuggestionsBuilder,
     ): CompletableFuture<Suggestions> {
-        val prefix = builder.remaining.trim('"', '\'')
+        val prefix = builder.remaining
         for (id in scripts.ids().sorted()) {
             if (id.startsWith(prefix)) {
-                builder.suggest(if (id.any { it.isWhitespace() }) "\"$id\"" else id)
+                builder.suggest(id)
             }
         }
         return builder.buildFuture()

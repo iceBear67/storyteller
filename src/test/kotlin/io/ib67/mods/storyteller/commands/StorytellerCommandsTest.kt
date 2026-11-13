@@ -125,7 +125,7 @@ class StorytellerCommandsTest {
         val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
         val parse = dispatcher.parse("st run ", source)
         val texts = dispatcher.getCompletionSuggestions(parse).join().list.map { it.text }
-        assertTrue("alpha" in texts)
+        assertTrue("test:alpha" in texts)
     }
 
     @Test
@@ -134,7 +134,7 @@ class StorytellerCommandsTest {
         val state = createStateManager()
         val dispatcher = dispatcher(DebugToggleEvent(), state)
         val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
-        assertEquals(1, dispatcher.execute("st run runme", source))
+        assertEquals(1, dispatcher.execute("st run test:runme", source))
     }
 
     @Test
@@ -142,7 +142,7 @@ class StorytellerCommandsTest {
         installScripts("with-param" to "return param.count;")
         val dispatcher = dispatcher(DebugToggleEvent())
         val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
-        assertEquals(3, dispatcher.execute("st run with-param {count:3}", source))
+        assertEquals(3, dispatcher.execute("st run test:with_param {count:3}", source))
     }
 
     @Test
@@ -160,7 +160,7 @@ class StorytellerCommandsTest {
         val dispatcher = dispatcher(DebugToggleEvent())
         val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
         assertThrows(CommandSyntaxException::class.java) {
-            dispatcher.execute("st run broken", source)
+            dispatcher.execute("st run test:broken", source)
         }
     }
 
@@ -168,9 +168,14 @@ class StorytellerCommandsTest {
         val root = Files.createTempDirectory("storyteller-scripts")
         try {
             for ((id, code) in scripts) {
-                val file = root.resolve("data/test/scripts/$id.js")
+                val functionName = id.replace('-', '_')
+                val file = root.resolve("data/test/scripts/$functionName.mjs")
                 Files.createDirectories(file.parent)
-                Files.writeString(file, code, StandardCharsets.UTF_8)
+                Files.writeString(
+                    file,
+                    "export function $functionName(state, globalState, param, ctx) {\n$code\n}",
+                    StandardCharsets.UTF_8,
+                )
             }
             val location = PackLocationInfo("test", Component.literal("test"), PackSource.BUILT_IN, Optional.empty())
             MultiPackResourceManager(PackType.SERVER_DATA, listOf(PathPackResources(location, root))).use { manager ->

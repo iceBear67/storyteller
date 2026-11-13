@@ -7,13 +7,17 @@ import net.minecraft.util.profiling.ProfilerFiller
 import org.graalvm.polyglot.Context
 import org.graalvm.polyglot.PolyglotException
 import org.graalvm.polyglot.Source
+import org.graalvm.polyglot.io.IOAccess
 
 private const val SCRIPT_DIRECTORY = "scripts"
-private const val SCRIPT_EXTENSION = ".js"
+private const val SCRIPT_EXTENSION = ".mjs"
+private const val MODULE_MIME_TYPE = "application/javascript+module"
+private const val DEFAULT_EXPORT = "default"
 
 class ScriptFunction internal constructor(
     val id: String,
     val source: Source,
+    val exportName: String,
 )
 
 class ScriptFunctionRegistry : SimplePreparableReloadListener<Map<String, ScriptFunction>>() {
@@ -30,19 +34,20 @@ class ScriptFunctionRegistry : SimplePreparableReloadListener<Map<String, Script
         val resources = manager.listResources(SCRIPT_DIRECTORY) { it.path.endsWith(SCRIPT_EXTENSION) }
         val validationContext = Context.newBuilder("js")
             .allowExperimentalOptions(true)
+            .allowIO(IOAccess.NONE)
             .option("engine.WarnInterpreterOnly", "false")
+            .option("js.esm-eval-returns-exports", "true")
             .build()
         try {
             for ((identifier, resource) in resources) {
-                val id = identifier.path
-                    .removePrefix("$SCRIPT_DIRECTORY/")
-                    .removeSuffix(SCRIPT_EXTENSION)
-                val wrapped = "(function (state, globalState, param, ctx) {\"use strict\";\n" +
-                    resource.readAllAsString() +
-                    "\n})"
-                val source = Source.newBuilder("js", wrapped, "script:$id").buildLiteral()
-                try {
-                    validationContext.parse(source)
+                val source = Source.newBuilder(
+                    "js",
+                    resource.readAllAsString(),
+                    "script:${identifier.namespace}/${identifier.path}",
+                ).mimeType(MODULE_MIME_TYPE)
+                    .buildLiteral()
+                val exports = try {
+                    validationContext.eval(source)
                 } catch (exception: PolyglotException) {
                     val location = exception.sourceLocation
                     val position = if (location == null) {
@@ -51,15 +56,29 @@ class ScriptFunctionRegistry : SimplePreparableReloadListener<Map<String, Script
                         " at line ${location.startLine}, column ${location.startColumn}"
                     }
                     throw IllegalArgumentException(
-                        "Invalid script function '$id'$position: ${exception.message}",
+                        "Invalid script module '$identifier'$position: ${exception.message}",
                         exception,
                     )
                 }
-                val previous = loaded.put(id, ScriptFunction(id, source))
-                check(previous == null) {
-                    "Duplicate script function ID: $id (${origins[id]}, $identifier)"
+                val exportNames = exports.memberKeys
+                require(exportNames.isNotEmpty()) {
+                    "Script module '$identifier' exports no functions"
                 }
-                origins[id] = identifier
+                for (exportName in exportNames) {
+                    require(exportName != DEFAULT_EXPORT) {
+                        "Script module '$identifier' uses a default export; use a named export instead"
+                    }
+                    val exported = exports.getMember(exportName)
+                    require(exported != null && exported.canExecute()) {
+                        "Export '$exportName' in script module '$identifier' is not a function"
+                    }
+                    val id = "${identifier.namespace}:$exportName"
+                    val previous = loaded.put(id, ScriptFunction(id, source, exportName))
+                    check(previous == null) {
+                        "Duplicate script function ID: $id (${origins[id]}, $identifier)"
+                    }
+                    origins[id] = identifier
+                }
             }
         } finally {
             validationContext.close()

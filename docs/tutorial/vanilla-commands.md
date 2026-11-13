@@ -52,21 +52,23 @@ Bob: 收下吧，村里人都感谢你。
 
 ## 调用脚本函数
 
-数据包可以把重复使用的 JavaScript 逻辑写成脚本函数，放在 `data/<命名空间>/scripts/` 下，用 `/st run <脚本> [<参数>]` 运行。参数是 NBT 复合标签，脚本里通过 `param` 读取；返回值可以配合 `execute store result` 使用。
+数据包可以把重复使用的 JavaScript 逻辑写成脚本函数，放在 `data/<命名空间>/scripts/` 下，用 `/st run <命名空间>:<函数名> [<参数>]` 运行。每个文件是一个 ES 模块，用 `export function` 导出函数；一个文件可以导出多个函数。参数是 NBT 复合标签，脚本里通过 `param` 读取；返回值可以配合 `execute store result` 使用。
 
-在 `data/village/scripts/greet.js` 写入：
+在 `data/village/scripts/greet.mjs` 写入：
 
 ```js
-state.greeted = true;
-globalState.lastVisitor = param.name ?? "unknown";
-return state.greeted ? 1 : 0;
+export function greet(state, globalState, param, ctx) {
+    state.greeted = true;
+    globalState.lastVisitor = param.name ?? "unknown";
+    return state.greeted ? 1 : 0;
+}
 ```
 
 在命令里运行：
 
 ```text
-/st run village/greet {name:"Steve"}
-execute store result score Steve quest.greeted run st run village/greet {name:"Steve"}
+/st run village:greet {name:"Steve"}
+execute store result score Steve quest.greeted run st run village:greet {name:"Steve"}
 ```
 
 脚本函数可以读写玩家状态与全局状态。`state`、`globalState`、`param`、`ctx` 四个变量的完整说明见[脚本函数](../reference/script-functions.md)。

@@ -38,6 +38,7 @@ class ScriptFunctionRunnerTest {
     private val registry = ScriptFunctionRegistry()
     private val runner = ScriptFunctionRunner()
     private val source: CommandSourceStack = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+    private val functionIds = mutableMapOf<String, String>()
 
     companion object {
         @JvmStatic
@@ -179,7 +180,7 @@ class ScriptFunctionRunnerTest {
     @Test
     fun `command context is exposed`() {
         install(
-            "script-id" to "return ctx.scriptId === 'script-id' ? 1 : 0;",
+            "script-id" to "return ctx.scriptId === 'test:f0' ? 1 : 0;",
             "source" to "return ctx.source !== null ? 1 : 0;",
             "server" to "return ctx.server === null ? 1 : 0;",
             "player" to "return ctx.player === null ? 1 : 0;",
@@ -201,15 +202,53 @@ class ScriptFunctionRunnerTest {
         val first = Files.createTempDirectory("script-runner")
         val second = Files.createTempDirectory("script-runner")
         try {
-            write(first, "data/test/scripts/changing.js", "return 1;")
-            write(second, "data/test/scripts/changing.js", "return 2;")
+            write(first, "data/test/scripts/changing.mjs", "export function changing() { return 1; }")
+            write(second, "data/test/scripts/changing.mjs", "export function changing() { return 2; }")
             installFrom(first)
-            assertEquals(1, run("changing"))
+            assertEquals(1, runFunction("test:changing"))
             installFrom(second)
-            assertEquals(2, run("changing"))
+            assertEquals(2, runFunction("test:changing"))
         } finally {
             first.toFile().deleteRecursively()
             second.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `one module can export several functions`() {
+        val root = Files.createTempDirectory("script-runner")
+        try {
+            write(
+                root,
+                "data/test/scripts/multi.mjs",
+                "export function one() { return 1; }\nexport function two() { return 2; }",
+            )
+            installFrom(root)
+            assertEquals(1, runFunction("test:one"))
+            assertEquals(2, runFunction("test:two"))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `module top level code runs once`() {
+        val root = Files.createTempDirectory("script-runner")
+        try {
+            write(
+                root,
+                "data/test/scripts/stateful.mjs",
+                """
+                    globalThis.moduleRuns = (globalThis.moduleRuns ?? 0) + 1;
+                    export function first() { return globalThis.moduleRuns; }
+                    export function second() { return globalThis.moduleRuns; }
+                """.trimIndent(),
+            )
+            installFrom(root)
+            assertEquals(1, runFunction("test:first"))
+            assertEquals(1, runFunction("test:second"))
+        } finally {
+            root.toFile().deleteRecursively()
         }
     }
 
@@ -235,17 +274,32 @@ class ScriptFunctionRunnerTest {
         state: PlayerState? = PlayerState(),
         global: TypedKeyMap = TypedKeyMap(),
         param: CompoundTag = CompoundTag(),
+    ): Int = runFunction(functionIds.getValue(id), state, global, param)
+
+    private fun runFunction(
+        functionId: String,
+        state: PlayerState? = PlayerState(),
+        global: TypedKeyMap = TypedKeyMap(),
+        param: CompoundTag = CompoundTag(),
     ): Int {
-        assertTrue(registry.get(id) != null)
-        return runner.run(registry.get(id)!!, state, global, param, source)
+        val function = registry.get(functionId)
+        assertTrue(function != null)
+        return runner.run(function!!, state, global, param, source)
     }
 
     private fun install(vararg scripts: Pair<String, String>) {
         val root = Files.createTempDirectory("script-runner")
         try {
-            for ((id, code) in scripts) {
-                write(root, "data/test/scripts/$id.js", code)
+            functionIds.clear()
+            val module = buildString {
+                for ((index, script) in scripts.withIndex()) {
+                    functionIds[script.first] = "test:f$index"
+                    append("export function f$index(state, globalState, param, ctx) {\n")
+                    append(script.second)
+                    append("\n}\n")
+                }
             }
+            write(root, "data/test/scripts/functions.mjs", module)
             installFrom(root)
         } finally {
             root.toFile().deleteRecursively()

@@ -47,7 +47,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 - `dialog`：对话模型（`Action`、`Dialog`、`DialogScript`）、`DialogParser` 与 `DialogScriptRegistry`。
 - `dialog/runner`：条件求值、动作渲染与命令执行。
-- `commands`：`/st` 根命令、脚本命令、点击命令入口、`DialogRefArgument` 与 `StateSelectorOptions`。
+- `commands`：`/st` 根命令、脚本命令、点击命令入口、`DialogRefArgument`、`ScriptFunctionArgument` 与 `StateSelectorOptions`。
 - `dialog/session`：对话 frame、`DialogDirector`、按游戏刻推进的对话会话与 `ActionTickEvent`。
 - `entity`：三种触发实体、`Character` 实体与事件处理。
 - `npc`：NPC 定义解析、`NpcRegistry`、角色说话反馈。
@@ -68,9 +68,9 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 ## JavaScript 脚本函数
 
-`ScriptFunctionRegistry` 是服务端数据包重载监听器，注册 ID 为 `storyteller:script_functions`。它读取 `data/<命名空间>/scripts/` 下的 `.js` 文件，允许子目录；脚本 ID 是文件路径相对于 `scripts/` 去掉扩展名的部分，命名空间不参与 ID，不同命名空间产生相同 ID 时重载失败。文件内容被包成严格模式函数，参数为 `state`、`globalState`、`param`、`ctx`。准备阶段用临时 GraalJS `Context` 检查语法，提交阶段替换 `@Volatile` 快照。
+`ScriptFunctionRegistry` 是服务端数据包重载监听器，注册 ID 为 `storyteller:script_functions`。它读取 `data/<命名空间>/scripts/` 下的 `.mjs` 文件，允许子目录。每个文件是一个 ES 模块，用 `export function` 导出函数；函数 ID 为 `<数据包命名空间>:<导出名>`，同一命名空间内重复的函数 ID 会让重载失败，不同命名空间可以同名。模块只能导出函数，默认导出、非函数导出与没有导出的模块都会让重载失败，`import` 不受支持。准备阶段用临时 GraalJS `Context` 求值模块并读取导出表，提交阶段替换 `@Volatile` 快照。导出函数的参数为 `state`、`globalState`、`param`、`ctx`。模块顶层代码在加载时求值一次，运行器在第一次调用模块函数时再次求值；顶层声明的变量由模块内全部函数共享。
 
-`ScriptFunctionRunner` 持有一个 GraalJS `Context`，只允许在服务器线程使用，按脚本 ID 缓存求值后的函数，`Source` 实例变化时重新求值。`/st run <脚本> [<参数>]` 在 `StorytellerCommands` 的 `st` 命令树下注册，参数是 NBT 复合标签。`state` 是执行玩家的 `PlayerState`，命令来源不是玩家时为 `null`；`globalState` 始终存在。两者都是自定义 `ProxyObject`，读取 `namedValues()`，写入 `TypedKeyMap`，嵌套容器使用写回代理。玩家状态拒绝写入内部键与 frame 派生变量。`param` 是只读的 NBT 视图。`ctx` 是只读 `ProxyObject`，包含 `source`、`player`、`server`、`scriptId`。脚本返回数字时作为命令结果，返回布尔值时转换为 `1` 或 `0`，不返回值时结果为 `1`。
+`ScriptFunctionRunner` 持有一个 GraalJS `Context`，只允许在服务器线程使用，按模块 `Source` 缓存求值后的导出表，`Source` 实例变化时重新求值。`/st run <命名空间>:<函数名> [<参数>]` 在 `StorytellerCommands` 的 `st` 命令树下注册，参数是 NBT 复合标签。`state` 是执行玩家的 `PlayerState`，命令来源不是玩家时为 `null`；`globalState` 始终存在。两者都是自定义 `ProxyObject`，读取 `namedValues()`，写入 `TypedKeyMap`，嵌套容器使用写回代理。玩家状态拒绝写入内部键与 frame 派生变量。`param` 是只读的 NBT 视图。`ctx` 是只读 `ProxyObject`，包含 `source`、`player`、`server`、`scriptId`。脚本返回数字时作为命令结果，返回布尔值时转换为 `1` 或 `0`，不返回值时结果为 `1`。
 
 所有脚本共用一个 JavaScript 全局对象，跨调用的进度写进 `state` 与 `globalState`。脚本没有超时，无限循环会阻塞服务器线程。
 

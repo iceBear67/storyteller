@@ -109,10 +109,10 @@ return [all]
 ## /st run
 
 ```text
-/st run <脚本> [<参数>]
+/st run <命名空间>:<函数名> [<参数>]
 ```
 
-运行 `data/<命名空间>/scripts/` 下的 JavaScript 脚本函数。参数是 NBT 复合标签，省略时是空对象。命令需要管理员权限，返回值作为命令结果。脚本写法与运行时变量见[脚本函数](./script-functions.md)。
+运行 `data/<命名空间>/scripts/` 下 ES 模块导出的 JavaScript 函数。函数名称由数据包命名空间与导出名组成，例如 `/st run quest:greet`。参数是 NBT 复合标签，省略时是空对象。命令需要管理员权限，返回值作为命令结果。脚本写法与运行时变量见[脚本函数](./script-functions.md)。
 
 ## 速查表
 
@@ -127,4 +127,4 @@ return [all]
 | `return` | `return [all]` | 结束当前（或全部）对话 |
 | `reset` | `/st reset` | 清空执行玩家的对话进度 |
 | `run_action` | `/st run_action <token>` | 执行点击命令的内部入口 |
-| `run` | `/st run <脚本> [<参数>]` | 运行脚本函数 |
+| `run` | `/st run <命名空间>:<函数名> [<参数>]` | 运行脚本函数 |

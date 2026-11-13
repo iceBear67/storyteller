@@ -3,6 +3,7 @@ package io.ib67.mods.storyteller
 import io.ib67.mods.storyteller.commands.ActionCommands
 import io.ib67.mods.storyteller.commands.DialogRefArgument
 import io.ib67.mods.storyteller.commands.ScriptCommands
+import io.ib67.mods.storyteller.commands.ScriptFunctionArgument
 import io.ib67.mods.storyteller.commands.ScriptRunCommand
 import io.ib67.mods.storyteller.commands.StateSelectorOptions
 import io.ib67.mods.storyteller.commands.StorytellerCommands
@@ -171,6 +172,11 @@ class Storyteller : ModInitializer {
             Identifier.fromNamespaceAndPath("storyteller", "dialog_ref"),
             DialogRefArgument::class.java,
             SingletonArgumentInfo.contextFree { DialogRefArgument(dialogScripts) },
+        )
+        ArgumentTypeRegistry.registerArgumentType(
+            Identifier.fromNamespaceAndPath("storyteller", "script_function"),
+            ScriptFunctionArgument::class.java,
+            SingletonArgumentInfo.contextFree { ScriptFunctionArgument() },
         )
         val loader = ResourceLoader.get(PackType.SERVER_DATA)
         val dialogScriptsId = Identifier.fromNamespaceAndPath("storyteller", "dialog_scripts")

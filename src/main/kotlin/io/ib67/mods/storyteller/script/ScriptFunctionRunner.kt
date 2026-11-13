@@ -8,16 +8,19 @@ import org.graalvm.polyglot.Context
 import org.graalvm.polyglot.HostAccess
 import org.graalvm.polyglot.Source
 import org.graalvm.polyglot.Value
+import org.graalvm.polyglot.io.IOAccess
 
 class ScriptFunctionRunner : AutoCloseable {
 
     private val context: Context = Context.newBuilder("js")
         .allowExperimentalOptions(true)
+        .allowIO(IOAccess.NONE)
         .option("engine.WarnInterpreterOnly", "false")
+        .option("js.esm-eval-returns-exports", "true")
         .allowHostAccess(hostAccess)
         .build()
 
-    private val cache = mutableMapOf<String, CachedScript>()
+    private val cache = mutableMapOf<String, CachedModule>()
 
     fun run(
         script: ScriptFunction,
@@ -48,14 +51,21 @@ class ScriptFunctionRunner : AutoCloseable {
     }
 
     private fun functionFor(script: ScriptFunction): Value {
-        val cached = cache[script.id]
-        if (cached != null && cached.source === script.source) {
-            return cached.function
+        val function = moduleFor(script).getMember(script.exportName)
+        check(function != null && function.canExecute()) {
+            "Script module '${script.source.name}' does not export a function named '${script.exportName}'"
         }
-        val function = context.eval(script.source)
-        check(function.canExecute()) { "Script function '${script.id}' did not evaluate to a function" }
-        cache[script.id] = CachedScript(script.source, function)
         return function
+    }
+
+    private fun moduleFor(script: ScriptFunction): Value {
+        val cached = cache[script.source.name]
+        if (cached != null && cached.source === script.source) {
+            return cached.exports
+        }
+        val exports = context.eval(script.source)
+        cache[script.source.name] = CachedModule(script.source, exports)
+        return exports
     }
 
     private fun toCommandResult(result: Value): Int = when {
@@ -67,9 +77,9 @@ class ScriptFunctionRunner : AutoCloseable {
         )
     }
 
-    private class CachedScript(
+    private class CachedModule(
         val source: Source,
-        val function: Value,
+        val exports: Value,
     )
 
     private companion object {
