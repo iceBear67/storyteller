@@ -82,45 +82,6 @@ func TestStateSymbolsWithConfiguredDataDirectory(t *testing.T) {
 	}
 }
 
-func TestStateSymbolsFromScriptDocument(t *testing.T) {
-	dataDir := filepath.Join(t.TempDir(), "data")
-	dialogDir := filepath.Join(dataDir, "alpha", "dialog")
-	scriptDir := filepath.Join(dataDir, "alpha", "scripts")
-	for _, directory := range []string{dialogDir, scriptDir} {
-		if err := os.MkdirAll(directory, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.WriteFile(
-		filepath.Join(dialogDir, "start.txt"),
-		[]byte("[update score 1; update global stage 2]"),
-		0o644,
-	); err != nil {
-		t.Fatal(err)
-	}
-	scriptPath := filepath.Join(scriptDir, "quest.js")
-	if err := os.WriteFile(scriptPath, []byte("state.score = 1;\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	s := New()
-	handler := s.Handler()
-	send(t, handler, "initialize", `{"capabilities":{}}`)
-	raw := send(t, handler, "workspace/executeCommand", fmt.Sprintf(
-		`{"command":"storyteller.stateSymbols","arguments":[%q]}`, fileURI(scriptPath),
-	))
-	result, ok := raw.(stateSymbolsResult)
-	if !ok {
-		t.Fatalf("unexpected state symbols result %T", raw)
-	}
-	if actual := symbolTypes(result.Player); actual != "score:number" {
-		t.Fatalf("unexpected player symbols %s", actual)
-	}
-	if actual := symbolTypes(result.Global); actual != "stage:number" {
-		t.Fatalf("unexpected global symbols %s", actual)
-	}
-}
-
 func symbolTypes(symbols []stateSymbol) string {
 	values := make([]string, len(symbols))
 	for index, symbol := range symbols {

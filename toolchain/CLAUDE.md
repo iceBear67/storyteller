@@ -36,14 +36,13 @@ npm test
 
 `stc` 的源码在 `stc/`。语言服务器支持语义高亮、诊断、转到定义与重命名；它从文档所在目录向上查找 `stc.json` 确定工作区，找不到时按 `data/<命名空间>/dialog` 推断数据包目录。
 
-工作区根目录可放置 `stc.json` 与 `.stc/overrides.json`，两个文件都使用带点号的扁平键名；先读取 `stc.json`，再用 `overrides.json` 覆盖同名键。`.stc/` 只存放本机配置，不应纳入版本控制。`pack.dataDirectory` 与 `build.watch.outputWorldDir` 的值是字符串，`editor.lintCondition` 与 `editor.scriptCompletion` 的值是布尔值；类型错误会让读取该键的工具报错，未知键忽略。
+工作区根目录可放置 `stc.json` 与 `.stc/overrides.json`，两个文件都使用带点号的扁平键名；先读取 `stc.json`，再用 `overrides.json` 覆盖同名键。`.stc/` 只存放本机配置，不应纳入版本控制。`pack.dataDirectory` 与 `build.watch.outputWorldDir` 的值是字符串，`editor.lintCondition` 的值是布尔值；类型错误会让读取该键的工具报错，未知键忽略。
 
 | 键 | 缺省值 | 作用 |
 | --- | --- | --- |
 | `pack.dataDirectory` | `data` | 数据包源目录，`lint`、`build` 与语言服务器共用。不能等于工作区根目录，也不能位于 `build/` 下。 |
 | `build.watch.outputWorldDir` | 空 | `stc build --watch` 未传 `--world` 时的默认存档目录。 |
 | `editor.lintCondition` | `true` | VS Code 扩展是否对条件表达式执行 JavaScript 诊断。 |
-| `editor.scriptCompletion` | `true` | VS Code 扩展是否在脚本函数的 `state` 与 `globalState` 上补全状态键。 |
 
 命令：
 
@@ -64,9 +63,5 @@ npm test
 扩展向 VS Code 任务系统注册 `storyteller.watch` 任务，在工作区文件夹中运行 `stc build --watch`；`build.watch.outputWorldDir` 未配置时弹出警告通知，通知中的 `Select World` 动作调用世界选择命令。世界选择命令从 Storyteller 调试广播中选择本地世界，并把相对路径写入该工作区的 `.stc/overrides.json`。
 
 条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，语言服务器只标记条件括号。条件表达式的补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务处理：扩展把脚本转换成带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文档，并通过 `workspace/executeCommand` 调用 `storyteller.stateSymbols` 取得状态键。条件按 JavaScript 解析，TypeScript 专属的断言、类型标注等写法会作为语法错误报告。状态键来自工作区全部 `update [global] 键名 值` 与 `delete [global] 键名` 命令，只按是否出现收集，不分析先后顺序与分支。类型按运行时取值规则推断：布尔、整数、小数、字符串；整数与小数都写成 TypeScript 的 `number`，同一键出现不同种类或只被 `delete` 时使用 `any`。
-
-`data/*/scripts/` 下的 `.js` 文件在 `state.` 或 `globalState.` 之后补全同一个状态符号表的玩家键与全局键，也支持 `state["` 与 `globalState['` 形式的方括号访问。符号表通过 `storyteller.stateSymbols` 取得，扩展按文档缓存结果，`data/*/dialog/` 下的 `.txt` 文件变化时清空缓存。语言服务器从 `data/<命名空间>/scripts/` 路径推断数据包目录，因此脚本文件也能作为 `storyteller.stateSymbols` 的查询起点。
-
-`editor.scriptCompletion` 控制这项补全，缺省为 `true`。VS Code 设置 `storyteller.editor.scriptCompletion` 的优先级从高到低为工作区文件夹值、工作区值、项目配置、用户值、缺省值；扩展按与 `editor.lintCondition` 相同的方式读取项目配置。设置在每个补全请求时读取，修改后立即生效。
 
 `editor.lintCondition` 控制 VS Code 扩展对条件表达式的 JavaScript 诊断，缺省为 `true`。VS Code 设置 `storyteller.editor.lintCondition` 的优先级从高到低为工作区文件夹值、工作区值、项目配置、用户值、缺省值；项目配置没有这个键时用户值才会生效。扩展按同样的查找与合并规则读取项目配置。关闭诊断后补全与悬停仍然可用。

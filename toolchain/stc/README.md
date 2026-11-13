@@ -53,16 +53,15 @@ go build -o stc .
 
 `stc.json` 存放工作区共享配置，`.stc/overrides.json` 存放只在本机生效的覆盖。两个文件都可省略。读取时先解析 `stc.json`，再用 `overrides.json` 的同名键覆盖。`.stc/` 只存放本机配置，不应纳入版本控制。
 
-配置使用带点号的扁平键名，不嵌套对象。`pack.dataDirectory` 与 `build.watch.outputWorldDir` 的值必须是字符串，`editor.lintCondition` 与 `editor.scriptCompletion` 的值必须是布尔值；`null` 与错误的类型会让读取该键的工具报错；路径为空或 JSON 无效同样报错；未知键忽略。相对路径按工作区根目录解析，绝对路径保持不变。
+配置使用带点号的扁平键名，不嵌套对象。`pack.dataDirectory` 与 `build.watch.outputWorldDir` 的值必须是字符串，`editor.lintCondition` 的值必须是布尔值；`null` 与错误的类型会让读取该键的工具报错；路径为空或 JSON 无效同样报错；未知键忽略。相对路径按工作区根目录解析，绝对路径保持不变。
 
 | 键 | 缺省值 | 作用 |
 | --- | --- | --- |
 | `pack.dataDirectory` | `data` | 数据包源目录，`lint`、`build` 与语言服务器共用。不能等于工作区根目录，也不能位于 `build/` 下。 |
 | `build.watch.outputWorldDir` | 空 | `stc build --watch` 未传 `--world` 时使用的存档目录。只在 `--watch` 下生效。 |
 | `editor.lintCondition` | `true` | VS Code 扩展是否对条件表达式执行 JavaScript 语法检查与诊断。关闭后补全与悬停仍然可用。 |
-| `editor.scriptCompletion` | `true` | VS Code 扩展是否在脚本函数的 `state` 与 `globalState` 上补全状态键。 |
 
-VS Code 设置 `storyteller.editor.lintCondition` 可以覆盖 `editor.lintCondition`，`storyteller.editor.scriptCompletion` 可以覆盖 `editor.scriptCompletion`：工作区文件夹值优先于工作区值，工作区值优先于项目配置，项目配置优先于用户设置。
+VS Code 设置 `storyteller.editor.lintCondition` 可以覆盖 `editor.lintCondition`：工作区文件夹值优先于工作区值，工作区值优先于项目配置，项目配置优先于用户设置。
 
 存档目录因机器而异，`build.watch.outputWorldDir` 通常写在 `.stc/overrides.json` 中：
 

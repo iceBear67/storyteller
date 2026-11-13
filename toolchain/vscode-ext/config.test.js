@@ -7,9 +7,7 @@ const {
   findConfigRoot,
   loadConfig,
   lintConditionForFile,
-  scriptCompletionForFile,
   resolveLintCondition,
-  resolveScriptCompletion,
 } = require("./config");
 
 function tempDir(t) {
@@ -27,10 +25,6 @@ function writeFile(root, name, content) {
 
 function dialogFile(root) {
   return writeFile(root, path.join("data", "demo", "dialog", "start.txt"), "Alice: hi\n");
-}
-
-function scriptFile(root) {
-  return writeFile(root, path.join("data", "demo", "scripts", "quest.js"), "return;\n");
 }
 
 test("leaves editor.lintCondition undefined without a config", (t) => {
@@ -62,43 +56,6 @@ test("overrides win over stc.json", (t) => {
   writeFile(root, "stc.json", `{"editor.lintCondition":false}`);
   writeFile(root, path.join(".stc", "overrides.json"), `{"editor.lintCondition":true}`);
   assert.equal(lintConditionForFile(dialogFile(root)), true);
-});
-
-test("leaves editor.scriptCompletion undefined without a config", (t) => {
-  const root = tempDir(t);
-  assert.equal(scriptCompletionForFile(scriptFile(root)), undefined);
-});
-
-test("resolves script completion precedence", () => {
-  assert.equal(resolveScriptCompletion(true, false, false, false), true);
-  assert.equal(resolveScriptCompletion(undefined, true, false, false), true);
-  assert.equal(resolveScriptCompletion(undefined, undefined, false, true), false);
-  assert.equal(resolveScriptCompletion(undefined, undefined, undefined, false), false);
-  assert.equal(resolveScriptCompletion(undefined, undefined, undefined, undefined), true);
-  assert.equal(resolveScriptCompletion("true", undefined, false, undefined), false);
-});
-
-test("reads editor.scriptCompletion from stc.json", (t) => {
-  const root = tempDir(t);
-  writeFile(root, "stc.json", `{"editor.scriptCompletion":false}`);
-  assert.equal(scriptCompletionForFile(scriptFile(root)), false);
-});
-
-test("overrides win for editor.scriptCompletion", (t) => {
-  const root = tempDir(t);
-  writeFile(root, "stc.json", `{"editor.scriptCompletion":true}`);
-  writeFile(root, path.join(".stc", "overrides.json"), `{"editor.scriptCompletion":false}`);
-  assert.equal(scriptCompletionForFile(scriptFile(root)), false);
-
-  writeFile(root, "stc.json", `{"editor.scriptCompletion":false}`);
-  writeFile(root, path.join(".stc", "overrides.json"), `{"editor.scriptCompletion":true}`);
-  assert.equal(scriptCompletionForFile(scriptFile(root)), true);
-});
-
-test("requires a boolean value for editor.scriptCompletion", (t) => {
-  const root = tempDir(t);
-  writeFile(root, "stc.json", `{"editor.scriptCompletion":"false"}`);
-  assert.throws(() => scriptCompletionForFile(scriptFile(root)), /must be a boolean/);
 });
 
 test("reads build.watch.outputWorldDir from stc.json", (t) => {

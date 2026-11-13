@@ -4,7 +4,6 @@ const path = require("path");
 const CONFIG_FILE = "stc.json";
 const OVERRIDES_FILE = path.join(".stc", "overrides.json");
 const LINT_CONDITION_KEY = "editor.lintCondition";
-const SCRIPT_COMPLETION_KEY = "editor.scriptCompletion";
 const OUTPUT_WORLD_KEY = "build.watch.outputWorldDir";
 
 function findConfigRoot(startDir) {
@@ -35,7 +34,6 @@ function findConfigRoot(startDir) {
 
 function loadConfig(root) {
   let lintCondition;
-  let scriptCompletion;
   let outputWorldDir;
   for (const name of [CONFIG_FILE, OVERRIDES_FILE]) {
     const file = path.join(root, name);
@@ -64,13 +62,6 @@ function loadConfig(root) {
       }
       lintCondition = value;
     }
-    if (Object.prototype.hasOwnProperty.call(parsed, SCRIPT_COMPLETION_KEY)) {
-      const value = parsed[SCRIPT_COMPLETION_KEY];
-      if (typeof value !== "boolean") {
-        throw new Error(`${SCRIPT_COMPLETION_KEY} must be a boolean in ${file}`);
-      }
-      scriptCompletion = value;
-    }
     if (Object.prototype.hasOwnProperty.call(parsed, OUTPUT_WORLD_KEY)) {
       const value = parsed[OUTPUT_WORLD_KEY];
       if (typeof value !== "string" || value.trim() === "") {
@@ -79,7 +70,7 @@ function loadConfig(root) {
       outputWorldDir = value;
     }
   }
-  return { lintCondition, scriptCompletion, outputWorldDir };
+  return { lintCondition, outputWorldDir };
 }
 
 function lintConditionForFile(filePath) {
@@ -90,24 +81,7 @@ function lintConditionForFile(filePath) {
   return loadConfig(root).lintCondition;
 }
 
-function scriptCompletionForFile(filePath) {
-  const root = findConfigRoot(path.dirname(filePath));
-  if (!root) {
-    return undefined;
-  }
-  return loadConfig(root).scriptCompletion;
-}
-
 function resolveLintCondition(workspaceFolderValue, workspaceValue, projectValue, globalValue) {
-  for (const value of [workspaceFolderValue, workspaceValue, projectValue, globalValue]) {
-    if (typeof value === "boolean") {
-      return value;
-    }
-  }
-  return true;
-}
-
-function resolveScriptCompletion(workspaceFolderValue, workspaceValue, projectValue, globalValue) {
   for (const value of [workspaceFolderValue, workspaceValue, projectValue, globalValue]) {
     if (typeof value === "boolean") {
       return value;
@@ -120,7 +94,5 @@ module.exports = {
   findConfigRoot,
   loadConfig,
   lintConditionForFile,
-  scriptCompletionForFile,
   resolveLintCondition,
-  resolveScriptCompletion,
 };

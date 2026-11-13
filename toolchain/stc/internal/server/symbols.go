@@ -46,7 +46,7 @@ func (s *Server) collectStateSymbols(uri string) (stateSymbolsResult, error) {
 		return stateSymbolsResult{}, err
 	}
 	if !context.hasDataDir {
-		return stateSymbolsResult{}, fmt.Errorf("document is not inside a data directory")
+		return stateSymbolsResult{}, fmt.Errorf("document is not inside a dialog directory")
 	}
 	dataDir := context.dataDir
 	namespaces, err := os.ReadDir(dataDir)

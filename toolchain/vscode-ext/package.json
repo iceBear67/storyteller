@@ -92,19 +92,13 @@
           "default": true,
           "scope": "resource",
           "markdownDescription": "Run JavaScript syntax and type diagnostics for condition expressions. A workspace or workspace folder setting overrides the value in the workspace `stc.json` or `.stc/overrides.json`, and that project value overrides the user setting. Completion and hover remain available when diagnostics are disabled."
-        },
-        "storyteller.editor.scriptCompletion": {
-          "type": "boolean",
-          "default": true,
-          "scope": "resource",
-          "markdownDescription": "Complete state keys after `state.` and `globalState.` in Storyteller script functions. A workspace or workspace folder setting overrides the value in the workspace `stc.json` or `.stc/overrides.json`, and that project value overrides the user setting."
         }
       }
     }
   },
   "scripts": {
-    "check": "node --check extension.js && node --check stcPath.js && node --check conditions.js && node --check scripts.js && node --check scriptSymbols.js && node --check config.js && node --check broadcast.js && node --check watch.js",
-    "test": "node --test config.test.js broadcast.test.js scriptSymbols.test.js"
+    "check": "node --check extension.js && node --check stcPath.js && node --check conditions.js && node --check config.js && node --check broadcast.js && node --check watch.js",
+    "test": "node --test config.test.js broadcast.test.js"
   },
   "dependencies": {
     "which": "^5.0.0",

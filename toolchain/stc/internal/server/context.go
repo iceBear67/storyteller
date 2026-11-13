@@ -62,7 +62,7 @@ func inferDataDir(path string) (string, bool) {
 	dataDir := ""
 	found := false
 	for i := 0; i+3 < len(segments); i++ {
-		if segments[i] != "data" || (segments[i+2] != "dialog" && segments[i+2] != "scripts") {
+		if segments[i] != "data" || segments[i+2] != "dialog" {
 			continue
 		}
 		dataDir = filepath.FromSlash(strings.Join(segments[:i+1], "/"))

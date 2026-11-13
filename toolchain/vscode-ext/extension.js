@@ -3,24 +3,18 @@ const vscode = require("vscode");
 const { LanguageClient, State, TransportKind } = require("vscode-languageclient/node");
 const { resolveStc } = require("./stcPath");
 const { ConditionFeatures } = require("./conditions");
-const { ScriptFeatures } = require("./scripts");
 const { createWorldBroadcastListener, writeWorldDeployment } = require("./broadcast");
 const { WatchTaskProvider, TASK_TYPE } = require("./watch");
 
 let client;
 let outputChannel;
 let conditionFeatures;
-let scriptFeatures;
 let restartChain = Promise.resolve();
 let worlds;
 
 async function activate(context) {
   outputChannel = vscode.window.createOutputChannel("Storyteller", { log: true });
   conditionFeatures = new ConditionFeatures(
-    () => (client && client.state === State.Running ? client : undefined),
-    outputChannel,
-  );
-  scriptFeatures = new ScriptFeatures(
     () => (client && client.state === State.Running ? client : undefined),
     outputChannel,
   );
@@ -36,7 +30,6 @@ async function activate(context) {
   context.subscriptions.push(
     outputChannel,
     conditionFeatures,
-    scriptFeatures,
     { dispose: () => worldBroadcast.close() },
     vscode.commands.registerCommand("storyteller.selectWorld", selectWorld),
     vscode.languages.registerDocumentFormattingEditProvider(

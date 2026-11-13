@@ -11,13 +11,10 @@ Language support for Storyteller dialog scripts.
 - Rename for dialog names in dividers and dialog references.
 - Document formatting through `stc fmt -`.
 - JavaScript completion, hover and diagnostics inside condition expressions.
-- State key completion for `state` and `globalState` inside `data/*/scripts/` JavaScript files.
 - World selection from Storyteller debug broadcasts, writing `build.watch.outputWorldDir` to `.stc/overrides.json`.
 - A `stc: build --watch` task that builds and deploys the packs when files change.
 
 Condition expressions use the built-in TypeScript and JavaScript language service. The extension builds a virtual JavaScript document with `// @ts-check` and JSDoc type annotations, so expressions are parsed as JavaScript and TypeScript-only syntax is reported as an error. State keys are collected from every `update [global] <key> <value>` and `delete [global] <key>` command in the pack and provided to the expression as typed identifiers. Values are typed as `boolean`, `number` or `string`; integer and decimal values both use `number`. A key updated with conflicting kinds, or only deleted, is typed as `any`. Global keys are available as properties of `global`.
-
-JavaScript files under `data/<namespace>/scripts/` complete the same state keys after `state.` and `globalState.`. Player keys come from `state`, global keys come from `globalState`. Bracket access such as `state["` and `globalState['` also completes keys that are not valid JavaScript identifiers. The completion list refreshes when any `data/*/dialog/` script changes. `editor.scriptCompletion` can disable the completion.
 
 ## Configuration
 
@@ -31,8 +28,6 @@ JavaScript files under `data/<namespace>/scripts/` complete the same state keys 
 The setting applies without reloading the window; changing it restarts the language server.
 
 `editor.lintCondition` in the workspace `stc.json` or `.stc/overrides.json` controls the JavaScript diagnostics for condition expressions. The same value can be set in VS Code as `storyteller.editor.lintCondition` (Storyteller › Editor › Lint Condition). Precedence: workspace folder setting, then workspace setting, then the project config, then the user setting; the default is `true`. `false` disables the diagnostics while completion and hover remain available. The extension walks up from the edited script to the nearest `stc.json`, reads `stc.json` first, then applies matching keys from `.stc/overrides.json`.
-
-`editor.scriptCompletion` controls the state key completion for script functions. The same value can be set in VS Code as `storyteller.editor.scriptCompletion` (Storyteller › Editor › Script Completion). Precedence and project config lookup match `editor.lintCondition`; the default is `true`. The value is read for every completion request, so changes apply without reloading the window.
 
 ## Build and watch
 
