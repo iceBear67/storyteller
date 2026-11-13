@@ -50,6 +50,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 - `commands`：`/st` 根命令、脚本命令、点击命令入口、`DialogRefArgument` 与 `StateSelectorOptions`。
 - `dialog/session`：对话 frame、`DialogDirector` 与按游戏刻推进的对话会话，包括动作执行。
 - `entity`：三种触发实体的定义、实体类型注册与事件处理。
+- `script`：数据包 JavaScript 脚本函数的注册、执行与状态视图。
 - `state`：玩家状态与全局状态的加载、保存。
 - `util`：`TypedKey` 与 `TypedKeyMap`。
 - 根包：入口 `Storyteller`、`KnownKeys`、`DebugToggleEvent`。
@@ -64,6 +65,14 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 `CommandTokenRegistry` 是全局查表，保存 token 到 `CommandCall` 的映射。token 由选择器与命令序列计算。`Storyteller` 初始化时调用 `CommandTokenRegistry.bind(dialogScripts.reloadEvent)` 完成订阅，事件触发时它清空自己的快照；`DialogScriptRegistry` 在事件之后安装新的 token 表。
 
+## JavaScript 脚本函数
+
+`ScriptFunctionRegistry` 是服务端数据包重载监听器，注册 ID 为 `storyteller:script_functions`。它读取 `data/<命名空间>/scripts/` 下的 `.js` 文件，允许子目录；脚本 ID 是文件路径相对于 `scripts/` 去掉扩展名的部分，命名空间不参与 ID，不同命名空间产生相同 ID 时重载失败。文件内容被包成严格模式函数，参数为 `state`、`globalState`、`param`、`ctx`。准备阶段用临时 GraalJS `Context` 检查语法，提交阶段替换 `@Volatile` 快照。
+
+`ScriptFunctionRunner` 持有一个 GraalJS `Context`，只允许在服务器线程使用，按脚本 ID 缓存求值后的函数，`Source` 实例变化时重新求值。`/st run <脚本> [<参数>]` 在 `StorytellerCommands` 的 `st` 命令树下注册，参数是 NBT 复合标签。`state` 是执行玩家的 `PlayerState`，命令来源不是玩家时为 `null`；`globalState` 始终存在。两者都是自定义 `ProxyObject`，读取 `namedValues()`，写入 `TypedKeyMap`，嵌套容器使用写回代理。玩家状态拒绝写入内部键与 frame 派生变量。`param` 是只读的 NBT 视图。`ctx` 是只读 `ProxyObject`，包含 `source`、`player`、`server`、`scriptId`。脚本返回数字时作为命令结果，返回布尔值时转换为 `1` 或 `0`，不返回值时结果为 `1`。
+
+所有脚本共用一个 JavaScript 全局对象，跨调用的进度写进 `state` 与 `globalState`。脚本没有超时，无限循环会阻塞服务器线程。
+
 ## 状态与存档
 
 `TypedKeyMap` 按字符串名称保存任意值，`TypedKey` 是类型化的键。`PlayerState` 继承 `TypedKeyMap`，用 `KnownKeys.DIALOG_STACK` 保存 `DialogFrame` 列表，用 `KnownKeys.DIALOG_SCRIPT_CHECKSUM` 保存玩家使用的脚本校验和，用 `KnownKeys.DIALOG_SUSPENDED` 保存挂起标记，并通过 `currentFrame` 暴露顶层 frame。新增会话字段时修改 `DialogFrame` 与 `DialogFrameCodec`；其他玩家状态字段仍先在 `KnownKeys` 注册，再在 `PlayerState` 上添加属性。`DialogScript.resolve` 按对话 ID 解析出默认对话或子对话。
@@ -75,7 +84,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 `TypedKeyMapCodec` 负责值与 NBT 的相互转换，支持布尔、各种数值、字符串、列表、字符串键映射与 `DialogFrame`，嵌套值同样支持。`DialogFrameCodec` 负责单个 frame 的字段编码。写入时先写临时文件，再原子替换目标文件；只有标记为 dirty 的状态才会保存。玩家离线时的进度必须全部来自 `PlayerState` 中的字段，不能在进程内保存会话状态。
 
-玩家加入时比较 `PlayerState.dialogScriptChecksum` 与对话脚本注册表实例的 `scriptsChecksum`。不一致时清空 frame 列表、清空挂起标记并写入当前校验和；一致时保留 frame 与挂起标记。`/storyteller:reset` 清空执行玩家的 frame 列表、挂起标记与 `CommandTokenRegistry` 里的允许集合，并写入当前校验和。
+玩家加入时比较 `PlayerState.dialogScriptChecksum` 与对话脚本注册表实例的 `scriptsChecksum`。不一致时清空 frame 列表、清空挂起标记并写入当前校验和；一致时保留 frame 与挂起标记。`/st reset` 清空执行玩家的 frame 列表、挂起标记与 `CommandTokenRegistry` 里的允许集合，并写入当前校验和。
 
 ## 动作执行
 
@@ -89,7 +98,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 `update`、`get`、`delete` 的键名参数会补全对应状态里已有的键；`global` 分支补全全局状态，其他分支补全玩家状态。
 
-条件求值错误由 `ScriptConditionEvaluator` 包装为 `ConditionEvaluationException`。`DialogSessionRunner` 在动作执行处捕获，设置 `PlayerState.dialogSuspended`，记录 error 日志；调试模式开启时向全部玩家广播。挂起的玩家不再推进对话，直到手动切换、`/storyteller:reset` 或脚本校验和变化。
+条件求值错误由 `ScriptConditionEvaluator` 包装为 `ConditionEvaluationException`。`DialogSessionRunner` 在动作执行处捕获，设置 `PlayerState.dialogSuspended`，记录 error 日志；调试模式开启时向全部玩家广播。挂起的玩家不再推进对话，直到手动切换、`/st reset` 或脚本校验和变化。
 
 `check <表达式>` 是脚本命令之一。表达式结果为 falsy 值时命令失败，同一条命令序列里后续命令不再执行，通常放在序列开头作为前提条件。表达式变量与动作条件相同。
 
@@ -99,7 +108,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 `StateSelectorOptions` 在 `Storyteller` 初始化时向原版实体选择器注册三个字段：`st_key` 匹配玩家状态里存在的键，`st_value` 按状态值的 `toString()` 结果比较字面量，`st_predicate` 使用 `ScriptConditionEvaluator` 求值条件表达式。`st_value` 必须写在同一个选择器里的 `st_key` 之后；`st_key` 拒绝内部状态键。三个字段只匹配玩家，非玩家实体一律不匹配。
 
-`CommandTokenPass` 把命令动作的选择器与命令序列注册到 `CommandTokenRegistry`，动作只保留 token。对白文本的点击事件设置为执行 `storyteller:run_action <token>`。玩家点击文本后，`ActionCommands` 用 token 取回选择器与命令序列并执行。每个玩家对同一个点击命令 token 只能成功使用一次；每次把带点击事件的对白文本发送给接收者时清除这些玩家的已用状态，脚本重载事件触发时清空已用 token 集合。命令序列以 `repeatable` 开头时，`CommandTokenPass` 去掉修饰符并注册可重复使用的 token。`repeatable` 只允许出现在点击命令里。独立命令动作也会生成 token，但它的 token 由 `DialogSessionRunner` 查表执行，不经过 `run_action`，不消耗已用状态。`CommandTokenRegistry` 按玩家维护允许使用的点击 token 集合，`ActionCommands` 的 `checkCommandScope` 校验 token 是否在这个集合里。`DialogSessionRunner` 在对白动作开始时把点击 token 记入 frame 的 `poppedCommands`，同时加入玩家的允许集合。`DialogDirector` 压入对话时用新 frame 的 `poppedCommands` 替换允许集合，新对话开始时这个列表通常为空；弹出对话时用下层 frame 的 `poppedCommands` 替换，弹出最后一层时保留结束对话的 token，因此结尾的对白文本不需要额外 `wait` 也能继续点击。命令语法错误始终转换为玩家消息或内联文本，不受这个开关影响。
+`CommandTokenPass` 把命令动作的选择器与命令序列注册到 `CommandTokenRegistry`，动作只保留 token。对白文本的点击事件设置为执行 `st run_action <token>`。玩家点击文本后，`ActionCommands` 用 token 取回选择器与命令序列并执行。每个玩家对同一个点击命令 token 只能成功使用一次；每次把带点击事件的对白文本发送给接收者时清除这些玩家的已用状态，脚本重载事件触发时清空已用 token 集合。命令序列以 `repeatable` 开头时，`CommandTokenPass` 去掉修饰符并注册可重复使用的 token。`repeatable` 只允许出现在点击命令里。独立命令动作也会生成 token，但它的 token 由 `DialogSessionRunner` 查表执行，不经过 `run_action`，不消耗已用状态。`CommandTokenRegistry` 按玩家维护允许使用的点击 token 集合，`ActionCommands` 的 `checkCommandScope` 校验 token 是否在这个集合里。`DialogSessionRunner` 在对白动作开始时把点击 token 记入 frame 的 `poppedCommands`，同时加入玩家的允许集合。`DialogDirector` 压入对话时用新 frame 的 `poppedCommands` 替换允许集合，新对话开始时这个列表通常为空；弹出对话时用下层 frame 的 `poppedCommands` 替换，弹出最后一层时保留结束对话的 token，因此结尾的对白文本不需要额外 `wait` 也能继续点击。命令语法错误始终转换为玩家消息或内联文本，不受这个开关影响。
 
 `DialogScriptRegistry` 用内容校验和标识脚本版本。`DialogScriptChecksum` 将解析后的脚本表规范化为字节流并计算 SHA-256。`apply` 构建包含脚本、点击 token 与校验和的不可变快照，替换快照后触发 `DialogScriptReloadEvent(previous, current)`。`StateManager` 订阅该事件，前后校验和不同时清空在线玩家的 frame 并写入新校验和；离线玩家在加入时处理，校验和一致时保留 frame。
 
@@ -107,7 +116,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 ## 触发实体
 
-模组注册三个不显示外观的实体，用原版 `/summon` 加 NBT 生成，事件发生时以触发玩家为执行者运行命令。命令通过 `CommandExecutor.run(player, "@s", command)` 执行，权限等级与对话脚本一致；空字符串不执行。裸写的 `goto`、`expect`、`update`、`get`、`check`、`delete`、`return` 会被规范化为 `storyteller:` 前缀命令，进入对话使用 `goto <脚本>:<对话>`。
+模组注册三个不显示外观的实体，用原版 `/summon` 加 NBT 生成，事件发生时以触发玩家为执行者运行命令。命令通过 `CommandExecutor.run(player, "@s", command)` 执行，权限等级与对话脚本一致；空字符串不执行。裸写的 `goto`、`expect`、`update`、`get`、`check`、`delete`、`return` 会被规范化为 `st` 前缀命令，进入对话使用 `goto <脚本>:<对话>`。
 
 - `storyteller:collision_trigger`：NBT 字段 `x1`、`y1`、`z1`、`x2`、`y2`、`z2` 是相对实体位置的两个角点偏移，`enter` 与 `leave` 是进入、离开区域时运行的命令。实体每个游戏刻用玩家包围盒与区域求交，非旁观玩家进入时运行一次 `enter`，离开时运行一次 `leave`。区域内的玩家 UUID 集合只保存在内存中，实体重新加载后仍在区域内的玩家会再次收到 `enter`；玩家断线时不运行 `leave`。
 - `storyteller:interact_trigger`：NBT 字段 `runAttack` 与 `runInteract`。服务端在 `UseEntityCallback` 与 `AttackEntityCallback` 中处理，跳过旁观玩家并检查原版交互距离，交互与攻击都会阻止原版处理，实体不受伤。

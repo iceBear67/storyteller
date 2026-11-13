@@ -42,10 +42,6 @@ const (
 	contextInlineCommand
 )
 
-func flowWord(word string) string {
-	return strings.TrimPrefix(word, "storyteller:")
-}
-
 var (
 	updateIntegerPattern = regexp.MustCompile(`^[+-]?[0-9]+$`)
 	updateDecimalPattern = regexp.MustCompile(`^[+-]?(?:(?:[0-9]+\.[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+)$`)
@@ -137,7 +133,7 @@ func (s *Script) checkCommands(line int, commands []Command, context commandCont
 
 func (s *Script) checkCommand(line int, command Command, context commandContext) {
 	raw := s.Lines[line].Text
-	keyword := flowWord(spanText(raw, command.FirstWord))
+	keyword := spanText(raw, command.FirstWord)
 	if _, ok := scriptCommands[keyword]; !ok {
 		return
 	}

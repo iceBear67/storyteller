@@ -622,7 +622,7 @@ func (s *Script) parseText(index int, span Span) []TextSegment {
 func (s *Script) rejectFlowCommands(index int, commands []Command) {
 	raw := s.Lines[index].Text
 	for _, command := range commands {
-		if _, ok := flowKeywords[flowWord(spanText(raw, command.FirstWord))]; !ok {
+		if _, ok := flowKeywords[spanText(raw, command.FirstWord)]; !ok {
 			continue
 		}
 		s.addDiagnostic(index, command.Span, SeverityError,

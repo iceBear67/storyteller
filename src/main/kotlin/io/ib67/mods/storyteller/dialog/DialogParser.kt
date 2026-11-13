@@ -137,7 +137,7 @@ private val FLOW_KEYWORDS = setOf("expect", "check", "update", "goto", "delete",
  * ## 脚本命令
  *
  * 七个脚本命令写在命令序列里，名字是 expect、check、update、get、goto、delete、
- * return。执行前会把首词换成 storyteller: 前缀，交给已注册的 Minecraft 命令。
+ * return。执行前会在裸写的命令名之前加上 `st `，交给已注册的 Minecraft 命令。
  *
  * ```
  * 脚本命令 ::= "expect" 引用 { 引用 }
@@ -196,7 +196,7 @@ private val FLOW_KEYWORDS = setOf("expect", "check", "update", "goto", "delete",
  * 选择器匹配到的玩家。条件求值抛出异常时，解析层把错误包装为
  * `ConditionEvaluationException`；会话层捕获后挂起玩家，记录错误日志，调试
  * 模式开启时广播给全部玩家。挂起的玩家不再推进对话，直到手动切换挂起标记、
- * `/storyteller:reset` 或脚本校验和变化。
+ * `/st reset` 或脚本校验和变化。
  *
  * 独立命令动作在轮到它时求值条件，条件为真后每个游戏刻执行一条命令，命令
  * 序列执行完毕再进入下一个动作。goto 压入的 frame 会暂时挡在原 frame 前面，
@@ -584,5 +584,11 @@ class DialogParseException(val lineNumber: Int, message: String) :
 internal fun firstWord(command: String): String =
     command.trim().takeWhile { !it.isWhitespace() }
 
-internal fun flowWord(command: String): String =
-    firstWord(command).removePrefix("storyteller:")
+internal fun flowWord(command: String): String {
+    val trimmed = command.trim()
+    val first = trimmed.takeWhile { !it.isWhitespace() }
+    if (first != "st") {
+        return first
+    }
+    return trimmed.substring(first.length).trimStart().takeWhile { !it.isWhitespace() }
+}

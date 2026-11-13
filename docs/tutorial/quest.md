@@ -82,18 +82,18 @@ Bob: 也罢，等你想清楚了再来找我。
 进游戏执行 `/reload`，然后手动过一遍流程：
 
 ```text
-/storyteller:reset
-/storyteller:goto intro:intro
+/st reset
+/st goto intro:intro
 ```
 
 依次验证：选择「婉拒」后重新 `goto quest:offer` 看劝说分支；选择「接受」后设置 `quest_done` 再看复命分支：
 
 ```text
-/storyteller:update quest_done true
-/storyteller:goto quest:offer
+/st update quest_done true
+/st goto quest:offer
 ```
 
-领奖后再进一次，确认钻石只发一次。验证完 `/storyteller:reset` 清干净。
+领奖后再进一次，确认钻石只发一次。验证完 `/st reset` 清干净。
 
 ## 放进地图
 
@@ -129,7 +129,7 @@ Bob: 也罢，等你想清楚了再来找我。
 ## 全流程验证
 
 ```text
-/storyteller:reset
+/st reset
 ```
 
 然后完整走一遍：

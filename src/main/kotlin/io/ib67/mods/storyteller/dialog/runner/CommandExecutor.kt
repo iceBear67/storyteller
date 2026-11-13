@@ -111,7 +111,7 @@ class CommandExecutor {
         val prefixTrimmed = Commands.trimOptionalPrefix(command)
         val trimmed = prefixTrimmed.trimStart()
         val firstWord = trimmed.takeWhile { !it.isWhitespace() }
-        val normalized = if (firstWord in FLOW_COMMAND_NAMES) "storyteller:$trimmed" else prefixTrimmed
+        val normalized = if (firstWord in FLOW_COMMAND_NAMES) "st $trimmed" else prefixTrimmed
         dispatcher.execute(dispatcher.parse(normalized, source))
     }
 }

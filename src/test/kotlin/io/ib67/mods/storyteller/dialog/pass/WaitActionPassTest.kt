@@ -111,8 +111,8 @@ class WaitActionPassTest {
     @Test
     fun `namespaced return drops the commands after it`() {
         assertEquals(
-            listOf(command(listOf("storyteller:return"))),
-            runPass(command(listOf("storyteller:return", "say hi"))),
+            listOf(command(listOf("st return"))),
+            runPass(command(listOf("st return", "say hi"))),
         )
     }
 
@@ -123,13 +123,13 @@ class WaitActionPassTest {
             speaker = "A",
             text = listOf(TextSegment.Literal("click")),
             clickCommand = CommandInvocation.Raw(
-                CommandCall(commands = listOf("say hi", "storyteller:return", "say bye"), selector = "@a"),
+                CommandCall(commands = listOf("say hi", "st return", "say bye"), selector = "@a"),
             ),
         )
         val result = runPass(action).single() as DialogueAction
         assertEquals(
             CommandInvocation.Raw(
-                CommandCall(commands = listOf("say hi", "storyteller:return"), selector = "@a"),
+                CommandCall(commands = listOf("say hi", "st return"), selector = "@a"),
             ),
             result.clickCommand,
         )

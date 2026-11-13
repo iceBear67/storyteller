@@ -5,7 +5,7 @@
 ## 共同行为
 
 - 事件发生时以触发玩家为执行者运行命令，权限为管理员级别；
-- 命令与对话脚本的写法一致：裸写的流程命令（`goto`、`expect`、`update`、`get`、`check`、`delete`、`return`、`wait`）自动加上 `storyteller:` 前缀；
+- 命令与对话脚本的写法一致：裸写的流程命令（`goto`、`expect`、`update`、`get`、`check`、`delete`、`return`、`wait`）自动加上 `st ` 前缀；
 - 命令为空字符串时不执行任何命令；
 - 旁观玩家不触发；
 - 实体不显示外观，保存与加载由游戏本体处理。

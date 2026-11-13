@@ -62,7 +62,7 @@ Bob: 要是有空，来东边找我，有事情要拜托你。
 `/reload` 会重新加载全部数据包。没有报错就说明脚本已经加载。然后用管理员账号执行：
 
 ```text
-/storyteller:goto intro:intro
+/st goto intro:intro
 ```
 
 `intro:intro` 是对话引用，格式为 `脚本:对话`。脚本 ID 来自文件路径相对 `dialog/` 的部分：`data/village/dialog/intro.txt` 的脚本 ID 是 `intro`，命名空间不参与 ID；分界线之前的动作属于默认对话，默认对话的名称与脚本相同，所以引用写成 `intro:intro`。命令的输入过程中可以用 Tab 补全对话名。
@@ -76,7 +76,7 @@ Bob: 要是有空，来东边找我，有事情要拜托你。
 想重看一遍，先清掉当前进度：
 
 ```text
-/storyteller:reset
+/st reset
 ```
 
 再次执行 `goto` 即可。

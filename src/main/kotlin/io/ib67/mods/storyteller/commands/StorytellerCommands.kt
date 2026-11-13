@@ -28,9 +28,9 @@ class StorytellerCommands(
     private fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
         dispatcher.register(
             Commands.literal("st")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(
                     Commands.literal("debug")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .executes { context ->
                             debugToggle.toggle()
                             val state = if (debugToggle.enabled) "enabled" else "disabled"

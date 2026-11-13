@@ -584,22 +584,22 @@ class DialogParserTest {
     }
 
     @Test
-    fun `namespaced flow command in an inline command is rejected`() {
+    fun `st flow command in an inline command is rejected`() {
         assertThrows(DialogParseException::class.java) {
-            parser.parse($$"Alice: hello $storyteller:expect a b$")
+            parser.parse($$"Alice: hello $st expect a b$")
         }
         assertThrows(DialogParseException::class.java) {
-            parser.parse($$"Alice: hello $storyteller:return$")
+            parser.parse($$"Alice: hello $st return$")
         }
     }
 
     @Test
-    fun `namespaced get in an inline command is parsed`() {
-        val action = parseDialogue($$"Alice: hello $storyteller:get key$")
+    fun `st get in an inline command is parsed`() {
+        val action = parseDialogue($$"Alice: hello $st get key$")
         assertEquals(
             listOf(
                 TextSegment.Literal("hello "),
-                TextSegment.InlineCommand(listOf("storyteller:get key")),
+                TextSegment.InlineCommand(listOf("st get key")),
             ),
             action.text,
         )
@@ -637,7 +637,7 @@ class DialogParserTest {
 
     @Test
     fun `flow words drop the storyteller namespace`() {
-        assertEquals("return", flowWord("storyteller:return"))
+        assertEquals("return", flowWord("st return"))
         assertEquals("get", flowWord("get"))
         assertEquals("minecraft:return", flowWord("minecraft:return"))
     }

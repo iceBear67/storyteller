@@ -113,7 +113,7 @@ func highlightCommands(raw string, commands []Command) []Token {
 
 func highlightCommand(raw string, command Command) []Token {
 	firstWord := spanText(raw, command.FirstWord)
-	keyword := flowWord(firstWord)
+	keyword := firstWord
 	if _, ok := scriptCommands[keyword]; ok {
 		tokens := []Token{{Span: command.FirstWord, Type: TokenKeyword}}
 		return append(tokens, highlightFlowArguments(raw, command, keyword)...)

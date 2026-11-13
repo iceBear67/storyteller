@@ -3,6 +3,7 @@ package io.ib67.mods.storyteller
 import io.ib67.mods.storyteller.commands.ActionCommands
 import io.ib67.mods.storyteller.commands.DialogRefArgument
 import io.ib67.mods.storyteller.commands.ScriptCommands
+import io.ib67.mods.storyteller.commands.ScriptRunCommand
 import io.ib67.mods.storyteller.commands.StateSelectorOptions
 import io.ib67.mods.storyteller.commands.StorytellerCommands
 import io.ib67.mods.storyteller.dialog.CommandTokenRegistry
@@ -15,6 +16,8 @@ import io.ib67.mods.storyteller.dialog.session.DialogDirector
 import io.ib67.mods.storyteller.dialog.session.DialogSessionRunner
 import io.ib67.mods.storyteller.entity.TriggerEvents
 import io.ib67.mods.storyteller.entity.registerTriggerEntities
+import io.ib67.mods.storyteller.script.ScriptFunctionRegistry
+import io.ib67.mods.storyteller.script.ScriptFunctionRunner
 import io.ib67.mods.storyteller.settings.StorytellerSettingsRegistry
 import io.ib67.mods.storyteller.state.StateManager
 import net.fabricmc.api.ModInitializer
@@ -47,6 +50,8 @@ class Storyteller : ModInitializer {
         ServerPlayConnectionEvents.DISCONNECT,
         dialogScripts,
     )
+    private val scriptFunctions = ScriptFunctionRegistry()
+    private val scriptRunner = ScriptFunctionRunner()
     private val commandExecutor = CommandExecutor()
     private val actionRenderer: ActionRenderer = DefaultDialogueTextRenderer()
     private val debugToggle = DebugToggleEvent()
@@ -82,6 +87,7 @@ class Storyteller : ModInitializer {
             BlockEvents.USE_ITEM_ON,
         )
         StorytellerCommands(debugToggle, stateManager, director, CommandRegistrationCallback.EVENT)
+        ScriptRunCommand(scriptFunctions, scriptRunner, stateManager, CommandRegistrationCallback.EVENT)
         ScriptCommands(
             stateManager,
             director,
@@ -105,6 +111,7 @@ class Storyteller : ModInitializer {
         val dialogScriptsId = Identifier.fromNamespaceAndPath("storyteller", "dialog_scripts")
         loader.registerReloadListener(StorytellerSettingsRegistry.ID, settingsRegistry)
         loader.registerReloadListener(dialogScriptsId, dialogScripts)
+        loader.registerReloadListener(ScriptFunctionRegistry.ID, scriptFunctions)
         loader.addListenerOrdering(StorytellerSettingsRegistry.ID, dialogScriptsId)
     }
 }

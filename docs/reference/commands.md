@@ -1,25 +1,27 @@
 # 脚本命令
 
-七个脚本命令与 `/storyteller:reset` 的完整参数与语义。教程见[对话脚本](../tutorial/scripting.md)。
+七个脚本命令、`/st reset`、`/st run_action` 与 `/st run` 的完整参数与语义。教程见[对话脚本](../tutorial/scripting.md)。
 
-七个命令都注册在 Minecraft 命令系统里，全名带 `storyteller:` 前缀。写在对话脚本或触发实体里时可以裸写名字。
+这些命令都注册在 `/st` 命令树下。写在对话脚本或触发实体里时可以裸写命令名。
 
 ## 执行环境
 
-**在对话脚本与触发实体里执行**（命令动作、点击命令、内联命令、触发命令）：命令以管理员权限执行，执行者是触发事件的玩家；选择器对每个匹配的实体执行一遍整条序列；裸写的命令名自动加上 `storyteller:` 前缀。
+**在对话脚本与触发实体里执行**（命令动作、点击命令、内联命令、触发命令）：命令以管理员权限执行，执行者是触发事件的玩家；选择器对每个匹配的实体执行一遍整条序列；裸写的命令名自动加上 `st ` 前缀。
 
 **在聊天栏直接执行**：权限各不相同：
 
 | 命令 | 聊天栏权限 |
 | --- | --- |
-| `storyteller:expect` | 管理员 |
-| `storyteller:update` | 管理员 |
-| `storyteller:goto` | 管理员 |
-| `storyteller:delete` | 管理员 |
-| `storyteller:get` | 所有玩家 |
-| `storyteller:check` | 所有玩家 |
-| `storyteller:return` | 所有玩家 |
-| `storyteller:reset` | 所有玩家 |
+| `/st expect` | 管理员 |
+| `/st update` | 管理员 |
+| `/st goto` | 管理员 |
+| `/st delete` | 管理员 |
+| `/st get` | 所有玩家 |
+| `/st check` | 所有玩家 |
+| `/st return` | 所有玩家 |
+| `/st reset` | 所有玩家 |
+| `/st run_action` | 所有玩家 |
+| `/st run` | 管理员 |
 
 对话引用的格式是 `[脚本名:]对话名`。省略脚本名时使用当前对话所在的脚本；玩家没有任何进行中的对话时必须写全 `脚本名:对话名`。
 
@@ -88,21 +90,29 @@ return [all]
 
 不带 `all` 时弹出当前对话；带 `all` 时清空全部对话。玩家没有进行中的对话时不做任何事。同一条命令序列里写在 `return` 之后的命令不会执行，加载脚本时会被截断。
 
-## /storyteller:reset
+## /st reset
 
 ```text
-/storyteller:reset
+/st reset
 ```
 
 让执行玩家回到没有对话的状态：清空对话 frame 列表、清空点击 token 的允许集合、把脚本校验和写成当前值。所有玩家可用，常用于重跑测试。
 
-## /storyteller:run_action
+## /st run_action
 
 ```text
-run_action <token>
+/st run_action <token>
 ```
 
 点击对白文本时由客户端自动执行的内部命令，用 token 查回命令序列并执行。玩家直接输入没有意义：token 只对当前对话展示过的文本有效，且每个玩家对同一个 token 默认只能成功使用一次。`repeatable` 注册的 token 不受次数限制。
+
+## /st run
+
+```text
+/st run <脚本> [<参数>]
+```
+
+运行 `data/<命名空间>/scripts/` 下的 JavaScript 脚本函数。参数是 NBT 复合标签，省略时是空对象。命令需要管理员权限，返回值作为命令结果。脚本写法与运行时变量见[脚本函数](./script-functions.md)。
 
 ## 速查表
 
@@ -115,4 +125,6 @@ run_action <token>
 | `goto` | `goto 引用` | 进入对话 |
 | `delete` | `delete [global] 键` | 删除状态键 |
 | `return` | `return [all]` | 结束当前（或全部）对话 |
-| `reset` | `/storyteller:reset` | 清空执行玩家的对话进度 |
+| `reset` | `/st reset` | 清空执行玩家的对话进度 |
+| `run_action` | `/st run_action <token>` | 执行点击命令的内部入口 |
+| `run` | `/st run <脚本> [<参数>]` | 运行脚本函数 |

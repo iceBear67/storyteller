@@ -177,7 +177,7 @@ class DialogSessionRunner(
                     CommandTokenRegistry.resetConsumed(recipient.uuid, token)
                 }
                 component.style = component.style.withClickEvent(
-                    ClickEvent.RunCommand("storyteller:run_action $token"),
+                    ClickEvent.RunCommand("st run_action $token"),
                 )
             }
         }

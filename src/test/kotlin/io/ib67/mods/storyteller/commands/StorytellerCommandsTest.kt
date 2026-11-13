@@ -1,12 +1,19 @@
 package io.ib67.mods.storyteller.commands
 
 import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.exceptions.CommandSyntaxException
 import io.ib67.mods.storyteller.DebugToggleEvent
 import io.ib67.mods.storyteller.dialog.DialogScriptRegistry
+import io.ib67.mods.storyteller.dialog.runner.CommandExecutor
 import io.ib67.mods.storyteller.dialog.runner.ScriptConditionEvaluator
 import io.ib67.mods.storyteller.dialog.session.DialogDirector
+import io.ib67.mods.storyteller.script.ScriptFunctionRegistry
+import io.ib67.mods.storyteller.script.ScriptFunctionRunner
 import io.ib67.mods.storyteller.state.StateManager
 import io.ib67.mods.storyteller.util.TypedKey
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.util.Optional
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.event.EventFactory
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
@@ -17,12 +24,20 @@ import net.minecraft.commands.CommandBuildContext
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.core.RegistryAccess
+import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.TextColor
 import net.minecraft.server.Bootstrap
+import net.minecraft.server.packs.PackLocationInfo
+import net.minecraft.server.packs.PackType
+import net.minecraft.server.packs.PathPackResources
+import net.minecraft.server.packs.repository.PackSource
+import net.minecraft.server.packs.resources.MultiPackResourceManager
 import net.minecraft.server.permissions.LevelBasedPermissionSet
 import net.minecraft.world.flag.FeatureFlagSet
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -30,6 +45,8 @@ import org.junit.jupiter.api.Test
 class StorytellerCommandsTest {
 
     private val dialogScripts = DialogScriptRegistry()
+    private val scriptFunctions = ScriptFunctionRegistry()
+    private val scriptRunner = ScriptFunctionRunner()
 
     companion object {
         @JvmStatic
@@ -38,6 +55,11 @@ class StorytellerCommandsTest {
             SharedConstants.tryDetectVersion()
             Bootstrap.bootStrap()
         }
+    }
+
+    @AfterEach
+    fun closeScriptRunner() {
+        scriptRunner.close()
     }
 
     @Test
@@ -78,6 +100,87 @@ class StorytellerCommandsTest {
         assertEquals("(empty)", formatStateDump(emptyMap()).string)
     }
 
+    @Test
+    fun `st keeps player commands available without admin permission`() {
+        val dispatcher = dispatcher(DebugToggleEvent())
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.ALL)
+        fun nodes(command: String): Set<String> =
+            dispatcher.parse(command, source).context.nodes.map { it.node.name }.toSet()
+        assertTrue("get" in nodes("st get key"))
+        assertTrue("check" in nodes("st check true"))
+        assertTrue("return" in nodes("st return"))
+        assertTrue("reset" in nodes("st reset"))
+        assertTrue("run_action" in nodes("st run_action token"))
+        assertFalse("update" in nodes("st update key value"))
+        assertFalse("goto" in nodes("st goto script:dialog"))
+        assertFalse("delete" in nodes("st delete key"))
+        assertFalse("debug" in nodes("st debug"))
+        assertFalse("run" in nodes("st run foo"))
+    }
+
+    @Test
+    fun `st run suggests loaded scripts`() {
+        installScripts("alpha" to "return 1;")
+        val dispatcher = dispatcher(DebugToggleEvent())
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        val parse = dispatcher.parse("st run ", source)
+        val texts = dispatcher.getCompletionSuggestions(parse).join().list.map { it.text }
+        assertTrue("alpha" in texts)
+    }
+
+    @Test
+    fun `st run executes a script and uses an empty param by default`() {
+        installScripts("runme" to "return param.count === undefined ? 1 : 0;")
+        val state = createStateManager()
+        val dispatcher = dispatcher(DebugToggleEvent(), state)
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        assertEquals(1, dispatcher.execute("st run runme", source))
+    }
+
+    @Test
+    fun `st run passes the parameter object`() {
+        installScripts("with-param" to "return param.count;")
+        val dispatcher = dispatcher(DebugToggleEvent())
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        assertEquals(3, dispatcher.execute("st run with-param {count:3}", source))
+    }
+
+    @Test
+    fun `st run rejects unknown scripts`() {
+        val dispatcher = dispatcher(DebugToggleEvent())
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        assertThrows(CommandSyntaxException::class.java) {
+            dispatcher.execute("st run missing", source)
+        }
+    }
+
+    @Test
+    fun `st run reports script errors as command failures`() {
+        installScripts("broken" to "throw new Error('boom');")
+        val dispatcher = dispatcher(DebugToggleEvent())
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        assertThrows(CommandSyntaxException::class.java) {
+            dispatcher.execute("st run broken", source)
+        }
+    }
+
+    private fun installScripts(vararg scripts: Pair<String, String>) {
+        val root = Files.createTempDirectory("storyteller-scripts")
+        try {
+            for ((id, code) in scripts) {
+                val file = root.resolve("data/test/scripts/$id.js")
+                Files.createDirectories(file.parent)
+                Files.writeString(file, code, StandardCharsets.UTF_8)
+            }
+            val location = PackLocationInfo("test", Component.literal("test"), PackSource.BUILT_IN, Optional.empty())
+            MultiPackResourceManager(PackType.SERVER_DATA, listOf(PathPackResources(location, root))).use { manager ->
+                scriptFunctions.install(scriptFunctions.load(manager))
+            }
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
     private fun dispatcher(
         debugToggle: DebugToggleEvent,
         state: StateManager = createStateManager(),
@@ -91,7 +194,9 @@ class StorytellerCommandsTest {
         }
         val director = DialogDirector(state, dialogScripts) { 20L }
         StorytellerCommands(debugToggle, state, director, registration)
+        ScriptRunCommand(scriptFunctions, scriptRunner, state, registration)
         ScriptCommands(state, director, dialogScripts, ScriptConditionEvaluator(), debugToggle, registration)
+        ActionCommands(CommandExecutor(), state, registration)
         val dispatcher = CommandDispatcher<CommandSourceStack>()
         registration.invoker().register(
             dispatcher,
@@ -108,7 +213,7 @@ class StorytellerCommandsTest {
         state.globalState[TypedKey.of("beta")] = true
         val dispatcher = dispatcher(DebugToggleEvent(), state)
         val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
-        val parse = dispatcher.parse("storyteller:update global ", source)
+        val parse = dispatcher.parse("st update global ", source)
         val texts = dispatcher.getCompletionSuggestions(parse).join().list.map { it.text }
         assertTrue("alpha" in texts)
         assertTrue("beta" in texts)

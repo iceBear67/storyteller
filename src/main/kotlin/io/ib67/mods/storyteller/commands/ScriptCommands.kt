@@ -43,83 +43,86 @@ class ScriptCommands(
 
     private fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
         dispatcher.register(
-            Commands.literal("storyteller:expect")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+            Commands.literal("st")
                 .then(
-                    Commands.argument("refs", StringArgumentType.greedyString())
-                        .executes { context ->
-                            expect(context)
-                            Command.SINGLE_SUCCESS
-                        },
-                ),
-        )
-        dispatcher.register(
-            Commands.literal("storyteller:update")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-                .then(
-                    Commands.literal("global")
-                        .then(keyAndValue(global = true) { context -> update(context, global = true) }),
+                    Commands.literal("expect")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(
+                            Commands.argument("refs", StringArgumentType.greedyString())
+                                .executes { context ->
+                                    expect(context)
+                                    Command.SINGLE_SUCCESS
+                                },
+                        ),
                 )
-                .then(keyAndValue(global = false) { context -> update(context, global = false) }),
-        )
-        dispatcher.register(
-            Commands.literal("storyteller:get")
                 .then(
-                    Commands.literal("global")
-                        .then(key(global = true) { context -> get(context, global = true) }),
+                    Commands.literal("update")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(
+                            Commands.literal("global")
+                                .then(keyAndValue(global = true) { context -> update(context, global = true) }),
+                        )
+                        .then(keyAndValue(global = false) { context -> update(context, global = false) }),
                 )
-                .then(key(global = false) { context -> get(context, global = false) }),
-        )
-        dispatcher.register(
-            Commands.literal("storyteller:check")
                 .then(
-                    Commands.argument("expr", StringArgumentType.greedyString())
-                        .executes { context ->
-                            check(context)
-                            Command.SINGLE_SUCCESS
-                        },
-                ),
-        )
-        dispatcher.register(
-            Commands.literal("storyteller:goto")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-                .then(
-                    Commands.argument("ref", DialogRefArgument(dialogScripts, director))
-                        .executes { context ->
-                            goto(context)
-                            Command.SINGLE_SUCCESS
-                        },
-                ),
-        )
-        dispatcher.register(
-            Commands.literal("storyteller:delete")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-                .then(
-                    Commands.literal("global")
-                        .then(key(global = true) { context -> delete(context, global = true) }),
+                    Commands.literal("get")
+                        .then(
+                            Commands.literal("global")
+                                .then(key(global = true) { context -> get(context, global = true) }),
+                        )
+                        .then(key(global = false) { context -> get(context, global = false) }),
                 )
-                .then(key(global = false) { context -> delete(context, global = false) }),
-        )
-        dispatcher.register(
-            Commands.literal("storyteller:return")
-                .executes { context ->
-                    returnDialog(context, all = false)
-                    Command.SINGLE_SUCCESS
-                }
                 .then(
-                    Commands.literal("all")
+                    Commands.literal("check")
+                        .then(
+                            Commands.argument("expr", StringArgumentType.greedyString())
+                                .executes { context ->
+                                    check(context)
+                                    Command.SINGLE_SUCCESS
+                                },
+                        ),
+                )
+                .then(
+                    Commands.literal("goto")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(
+                            Commands.argument("ref", DialogRefArgument(dialogScripts, director))
+                                .executes { context ->
+                                    goto(context)
+                                    Command.SINGLE_SUCCESS
+                                },
+                        ),
+                )
+                .then(
+                    Commands.literal("delete")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(
+                            Commands.literal("global")
+                                .then(key(global = true) { context -> delete(context, global = true) }),
+                        )
+                        .then(key(global = false) { context -> delete(context, global = false) }),
+                )
+                .then(
+                    Commands.literal("return")
                         .executes { context ->
-                            returnDialog(context, all = true)
+                            returnDialog(context, all = false)
+                            Command.SINGLE_SUCCESS
+                        }
+                        .then(
+                            Commands.literal("all")
+                                .executes { context ->
+                                    returnDialog(context, all = true)
+                                    Command.SINGLE_SUCCESS
+                                },
+                        ),
+                )
+                .then(
+                    Commands.literal("reset")
+                        .executes { context ->
+                            reset(context)
                             Command.SINGLE_SUCCESS
                         },
                 ),
-        )
-        dispatcher.register(
-            Commands.literal("storyteller:reset")
-                .executes { context ->
-                    reset(context)
-                    Command.SINGLE_SUCCESS
-                },
         )
     }
 

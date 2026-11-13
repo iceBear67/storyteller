@@ -1,6 +1,6 @@
 # 数据包重载与跨服重启的加载行为
 
-本文记录 `storyteller:dialog_scripts` 这个服务端数据包重载监听器在以下场景中的实际行为：游戏内 `/reload`、服务器重启、玩家断线重连、加载到失效对话引用时的处理方式，以及 `/storyteller:reset` 的作用范围。
+本文记录 `storyteller:dialog_scripts` 这个服务端数据包重载监听器在以下场景中的实际行为：游戏内 `/reload`、服务器重启、玩家断线重连、加载到失效对话引用时的处理方式，以及 `/st reset` 的作用范围。
 
 ## 参与组件
 
@@ -18,8 +18,8 @@
 | `DialogFrameCodec` | `state/DialogFrameCodec.kt` | 单个 frame 与 NBT 的相互转换 |
 | `DialogDirector` | `dialog/session/DialogDirector.kt` | frame 列表的压入、弹出与顶层 frame 读取 |
 | `DialogSessionRunner` | `dialog/session/DialogSessionRunner.kt` | 每个服务器 tick 推进每个玩家的顶层 frame |
-| `ActionCommands` | `commands/ActionCommands.kt` | 承担点击文本里的 `storyteller:run_action <token>` |
-| `ScriptCommands` | `commands/ScriptCommands.kt` | 七个脚本命令与 `/storyteller:reset` |
+| `ActionCommands` | `commands/ActionCommands.kt` | 承担点击文本里的 `st run_action <token>` |
+| `ScriptCommands` | `commands/ScriptCommands.kt` | 七个脚本命令与 `/st reset` |
 
 ## 脚本版本与校验和
 
@@ -135,7 +135,7 @@ val dialog = checkNotNull(dialogScripts.get(frame.scriptId)?.resolve(frame.dialo
 
 ### 旧点击文本
 
-对白文本的点击事件保存的是 `storyteller:run_action <token>`。token 由 `CommandCall` 的 `selector`、`commands` 与 repeatable 标记计算 SHA-256 得到，取前 32 个十六进制字符；条件不属于 token。`CommandTokenPass` 在每次安装时重新注册 token。`CommandTokenRegistry` 监听 `DialogScriptReloadEvent`，事件触发时清空旧表，随后由 `DialogScriptRegistry` 安装新表。
+对白文本的点击事件保存的是 `st run_action <token>`。token 由 `CommandCall` 的 `selector`、`commands` 与 repeatable 标记计算 SHA-256 得到，取前 32 个十六进制字符；条件不属于 token。`CommandTokenPass` 在每次安装时重新注册 token。`CommandTokenRegistry` 监听 `DialogScriptReloadEvent`，事件触发时清空旧表，随后由 `DialogScriptRegistry` 安装新表。
 
 点击命令生成的 token 默认对每个玩家只能成功消耗一次。`CommandTokenRegistry` 保存已经消耗的玩家与 token 组合，`ActionCommands` 在 `checkCommandScope` 校验通过之后调用 `consume`；同一个玩家再次使用已经消耗的 token 时抛出 `Action token was already used`，其他玩家不受影响。`DialogSessionRunner` 每次把带点击事件的对白文本发送给接收者时调用 `resetConsumed` 清除这些玩家的已用记录，重新播放对话后同一个 token 可以再次使用。命令序列以 `repeatable` 开头时，`CommandTokenPass` 去掉修饰符并以可重复方式注册 token，这类 token 不进入已用集合。`repeatable` 只允许出现在点击命令里，写在独立命令动作里时脚本加载失败。
 
@@ -216,9 +216,9 @@ val dialog = checkNotNull(dialogScripts.get(frame.scriptId)?.resolve(frame.dialo
 
 校验和一致时脚本表与创建 frame 时相同，正常写入的 frame 不会出现这些问题；手工修改的存档仍然可能触发。
 
-## `/storyteller:reset`
+## `/st reset`
 
-`/storyteller:reset` 是注册在 Minecraft 命令系统里的命令，作用于执行命令的玩家：
+`/st reset` 是注册在 Minecraft 命令系统里的命令，作用于执行命令的玩家：
 
 - 清空该玩家的 frame 列表。
 - 清空该玩家在 `CommandTokenRegistry` 里的允许集合。
@@ -254,7 +254,7 @@ val dialog = checkNotNull(dialogScripts.get(frame.scriptId)?.resolve(frame.dialo
 | 全局状态键 | 与脚本版本无关 | 跨重载、跨重启保留 |
 | 玩家普通状态键 | 与脚本版本无关 | 跨重载、跨重启保留 |
 | 条件依赖 `currentScriptId` 等变量 | frame 清空后变量消失 | 表达式结果可能改变 |
-| 条件求值抛出异常 | 玩家被挂起 | 记录日志，调试模式广播；`/st debug suspend`、`/storyteller:reset` 或校验和变化后恢复 |
+| 条件求值抛出异常 | 玩家被挂起 | 记录日志，调试模式广播；`/st debug suspend`、`/st reset` 或校验和变化后恢复 |
 | 手工构造的 frame 带当前校验和但对话不存在 | `DialogSessionRunner` 解析对话时失败 | `checkNotNull` 快速失败 |
 
 ## 注意事项
@@ -275,7 +275,7 @@ val dialog = checkNotNull(dialogScripts.get(frame.scriptId)?.resolve(frame.dialo
 - 检查服务器日志里的数据包重载错误。准备阶段或快照构建阶段失败时旧脚本继续工作。
 - 玩家存档里的 frame 会在校验和不匹配时自动清理，不需要手工删除 `dialogStack`。
 - 玩家普通状态与全局状态不会被自动清理。数据包不再使用某个键名后，旧值仍会保留在存档里。
-- `/storyteller:reset` 可以让单个玩家立刻回到没有 frame 的状态。
+- `/st reset` 可以让单个玩家立刻回到没有 frame 的状态。
 
 ## 当前实现中的风险
 

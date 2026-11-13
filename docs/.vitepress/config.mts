@@ -29,6 +29,7 @@ export default defineConfig({
           items: [
             { text: '脚本文法', link: '/reference/syntax' },
             { text: '脚本命令', link: '/reference/commands' },
+            { text: '脚本函数', link: '/reference/script-functions' },
             { text: '条件表达式', link: '/reference/conditions' },
             { text: '状态与存档', link: '/reference/state' },
             { text: '对话运行', link: '/reference/runtime' },

@@ -28,8 +28,8 @@ class ActionCommands(
 
     private fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
         dispatcher.register(
-            Commands.literal("storyteller:run_action")
-                .then(
+            Commands.literal("st").then(
+                Commands.literal("run_action").then(
                     Commands.argument("token", StringArgumentType.word())
                         .executes { context ->
                             val player = context.source.playerOrException
@@ -46,6 +46,7 @@ class ActionCommands(
                             Command.SINGLE_SUCCESS
                         },
                 ),
+            ),
         )
     }
 

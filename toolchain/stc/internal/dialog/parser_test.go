@@ -173,7 +173,7 @@ func TestInlineCommand(t *testing.T) {
 func TestInlineGetIsAllowed(t *testing.T) {
 	script := analyze("hello $get key$")
 	requireNoDiagnostics(t, script)
-	script = analyze("Alice: hello $storyteller:get key$")
+	script = analyze("Alice: hello $st get key$")
 	requireNoDiagnostics(t, script)
 }
 

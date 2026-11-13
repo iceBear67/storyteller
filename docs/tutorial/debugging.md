@@ -45,10 +45,10 @@
 
 ```text
 /st debug suspend
-/storyteller:reset
+/st reset
 ```
 
-`/st debug suspend` 切换执行玩家的挂起标记，修好脚本并 `/reload` 后用它恢复；`/storyteller:reset` 直接清空全部对话进度。脚本内容变化导致校验和变化时，挂起标记也会随之清空。
+`/st debug suspend` 切换执行玩家的挂起标记，修好脚本并 `/reload` 后用它恢复；`/st reset` 直接清空全部对话进度。脚本内容变化导致校验和变化时，挂起标记也会随之清空。
 
 ## 排查清单
 
