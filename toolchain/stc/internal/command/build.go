@@ -16,14 +16,18 @@ import (
 )
 
 type buildOptions struct {
-	root     string
-	packName string
-	world    string
-	watch    bool
+	root      string
+	packName  string
+	world     string
+	assetsDir string
+	dataDir   string
+	watch     bool
 }
 
 func newBuildCommand() *cobra.Command {
 	var world string
+	var assetsDir string
+	var dataDir string
 	var watch bool
 	command := &cobra.Command{
 		Use:   "build [workspace]",
@@ -47,10 +51,12 @@ func newBuildCommand() *cobra.Command {
 				return fmt.Errorf("cannot derive a pack name from %s", current.Root)
 			}
 			options := buildOptions{
-				root:     current.Root,
-				packName: packName,
-				world:    world,
-				watch:    watch,
+				root:      current.Root,
+				packName:  packName,
+				world:     world,
+				assetsDir: assetsDir,
+				dataDir:   dataDir,
+				watch:     watch,
 			}
 			logger := newLogger(cmd).With("build")
 			build := func() error {
@@ -71,10 +77,12 @@ func newBuildCommand() *cobra.Command {
 			}
 			watchLogger := logger.With("watch")
 			watchLogger.Infof("watching %s", absoluteRoot)
-			return watchWorkspace(current.Root, build, watchLogger)
+			return watchWorkspace(options, build, watchLogger)
 		},
 	}
 	command.Flags().StringVar(&world, "world", "", "World directory to deploy the packs into")
+	command.Flags().StringVar(&assetsDir, "assets", "", "Resource pack source directory, defaults to the workspace assets directory")
+	command.Flags().StringVar(&dataDir, "data", "", "Data pack source directory, defaults to the workspace data directory")
 	command.Flags().BoolVar(&watch, "watch", false, "Rebuild when workspace files change")
 	return command
 }
@@ -105,14 +113,22 @@ func buildWorkspace(options buildOptions) ([]string, error) {
 			return nil, fmt.Errorf("world directory must be inside a saves directory: %s", worldDir)
 		}
 	}
+	assetsDir, err := resolveSourceDirectory(current.Config.AssetsDirectory, options.assetsDir)
+	if err != nil {
+		return nil, err
+	}
+	dataDir, err := resolveSourceDirectory(current.Config.DataDirectory, options.dataDir)
+	if err != nil {
+		return nil, err
+	}
 	packs := []struct {
 		name     string
 		prefix   string
 		source   string
 		metadata map[string]json.RawMessage
 	}{
-		{"assets.zip", "assets", filepath.Join(current.Root, "assets"), current.Pack.Resourcepack},
-		{"data.zip", "data", current.Config.DataDirectory, current.Pack.Datapack},
+		{"assets.zip", "assets", assetsDir, current.Pack.Resourcepack},
+		{"data.zip", "data", dataDir, current.Pack.Datapack},
 	}
 	for _, pack := range packs {
 		info, err := os.Stat(pack.source)
@@ -147,13 +163,13 @@ func buildWorkspace(options buildOptions) ([]string, error) {
 	}{
 		{
 			filepath.Join(minecraftRoot, "resourcepacks", options.packName),
-			filepath.Join(current.Root, "assets"),
+			assetsDir,
 			"assets",
 			current.Pack.Resourcepack,
 		},
 		{
 			filepath.Join(worldDir, "datapacks", options.packName),
-			current.Config.DataDirectory,
+			dataDir,
 			"data",
 			current.Pack.Datapack,
 		},
@@ -166,6 +182,13 @@ func buildWorkspace(options buildOptions) ([]string, error) {
 		outputs = append(outputs, target.destination)
 	}
 	return outputs, nil
+}
+
+func resolveSourceDirectory(defaultDir, override string) (string, error) {
+	if override == "" {
+		return defaultDir, nil
+	}
+	return filepath.Abs(override)
 }
 
 func writeArchive(destination, source, prefix string, description json.RawMessage, metadata map[string]json.RawMessage) (err error) {

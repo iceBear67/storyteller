@@ -12,12 +12,14 @@ import (
 
 const (
 	buildWatchOutputWorldDirKey = "build.watch.outputWorldDir"
+	packAssetsDirectoryKey      = "pack.assetsDirectory"
 	packDataDirectoryKey        = "pack.dataDirectory"
 )
 
 type Config struct {
 	Root                     string
 	BuildWatchOutputWorldDir string
+	AssetsDirectory          string
 	DataDirectory            string
 }
 
@@ -37,8 +39,9 @@ func LoadConfig(root string) (Config, error) {
 		}
 	}
 	config := Config{
-		Root:          absoluteRoot,
-		DataDirectory: filepath.Join(absoluteRoot, "data"),
+		Root:            absoluteRoot,
+		AssetsDirectory: filepath.Join(absoluteRoot, "assets"),
+		DataDirectory:   filepath.Join(absoluteRoot, "data"),
 	}
 	if value, ok := values[buildWatchOutputWorldDirKey]; ok {
 		resolved, err := resolveConfigPath(absoluteRoot, buildWatchOutputWorldDirKey, value)
@@ -47,21 +50,36 @@ func LoadConfig(root string) (Config, error) {
 		}
 		config.BuildWatchOutputWorldDir = resolved
 	}
-	if value, ok := values[packDataDirectoryKey]; ok {
-		resolved, err := resolveConfigPath(absoluteRoot, packDataDirectoryKey, value)
+	if value, ok := values[packAssetsDirectoryKey]; ok {
+		resolved, err := resolvePackDirectory(absoluteRoot, packAssetsDirectoryKey, value)
 		if err != nil {
 			return Config{}, err
 		}
-		buildDirectory := filepath.Join(absoluteRoot, "build")
-		if resolved == absoluteRoot {
-			return Config{}, fmt.Errorf("%s must not be the workspace root", packDataDirectoryKey)
-		}
-		if resolved == buildDirectory || strings.HasPrefix(resolved, buildDirectory+string(filepath.Separator)) {
-			return Config{}, fmt.Errorf("%s must not be inside the build directory", packDataDirectoryKey)
+		config.AssetsDirectory = resolved
+	}
+	if value, ok := values[packDataDirectoryKey]; ok {
+		resolved, err := resolvePackDirectory(absoluteRoot, packDataDirectoryKey, value)
+		if err != nil {
+			return Config{}, err
 		}
 		config.DataDirectory = resolved
 	}
 	return config, nil
+}
+
+func resolvePackDirectory(root, key, value string) (string, error) {
+	resolved, err := resolveConfigPath(root, key, value)
+	if err != nil {
+		return "", err
+	}
+	buildDirectory := filepath.Join(root, "build")
+	if resolved == root {
+		return "", fmt.Errorf("%s must not be the workspace root", key)
+	}
+	if resolved == buildDirectory || strings.HasPrefix(resolved, buildDirectory+string(filepath.Separator)) {
+		return "", fmt.Errorf("%s must not be inside the build directory", key)
+	}
+	return resolved, nil
 }
 
 func FindConfigRoot(startDir string) (string, bool, error) {
@@ -105,7 +123,7 @@ func readConfigValues(path string) (map[string]string, error) {
 		return nil, fmt.Errorf("read %s: top level must be an object", path)
 	}
 	values := make(map[string]string)
-	for _, key := range []string{buildWatchOutputWorldDirKey, packDataDirectoryKey} {
+	for _, key := range []string{buildWatchOutputWorldDirKey, packAssetsDirectoryKey, packDataDirectoryKey} {
 		raw, ok := file[key]
 		if !ok {
 			continue

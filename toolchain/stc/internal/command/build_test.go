@@ -198,6 +198,116 @@ func TestBuildUsesConfiguredDataDirectory(t *testing.T) {
 	}
 }
 
+func TestBuildUsesSourceDirectories(t *testing.T) {
+	dir := createWorkspace(t, map[string]string{"pack.mcmeta": validPackMetadata})
+	assetsDir := createWorkspace(t, map[string]string{"demo/lang/en_us.json": "{}\n"})
+	dataDir := createWorkspace(t, map[string]string{"demo/dialog/start.txt": "Hello\n"})
+	output, err := runCommand(t, "build", "--assets", assetsDir, "--data", dataDir, dir)
+	if err != nil {
+		t.Fatalf("build failed: %v (%s)", err, output)
+	}
+	assets := readArchive(t, filepath.Join(dir, "build", "assets.zip"))
+	if got := assets["assets/demo/lang/en_us.json"]; got != "{}\n" {
+		t.Fatalf("unexpected asset content %q", got)
+	}
+	data := readArchive(t, filepath.Join(dir, "build", "data.zip"))
+	if got := data["data/demo/dialog/start.txt"]; got != "Hello\n" {
+		t.Fatalf("unexpected data content %q", got)
+	}
+}
+
+func TestBuildDataFlagOverridesConfiguredDirectory(t *testing.T) {
+	dir := createWorkspace(t, map[string]string{
+		"pack.mcmeta":                 validPackMetadata,
+		"assets/demo/lang/en_us.json": "{}\n",
+		"scripts/demo/dialog/old.txt": "Old\n",
+		"stc.json":                    `{"pack.dataDirectory":"scripts"}`,
+	})
+	dataDir := createWorkspace(t, map[string]string{"demo/dialog/new.txt": "New\n"})
+	output, err := runCommand(t, "build", "--data", dataDir, dir)
+	if err != nil {
+		t.Fatalf("build failed: %v (%s)", err, output)
+	}
+	data := readArchive(t, filepath.Join(dir, "build", "data.zip"))
+	if got := data["data/demo/dialog/new.txt"]; got != "New\n" {
+		t.Fatalf("unexpected data content %q", got)
+	}
+	if _, exists := data["data/demo/dialog/old.txt"]; exists {
+		t.Fatal("data pack contains scripts from the configured directory")
+	}
+}
+
+func TestBuildUsesConfiguredAssetsDirectory(t *testing.T) {
+	dir := createWorkspace(t, map[string]string{
+		"pack.mcmeta":                    validPackMetadata,
+		"resources/demo/lang/en_us.json": "{}\n",
+		"data/demo/dialog/start.txt":     "Hello\n",
+		"stc.json":                       `{"pack.assetsDirectory":"resources"}`,
+	})
+	output, err := runCommand(t, "build", dir)
+	if err != nil {
+		t.Fatalf("build failed: %v (%s)", err, output)
+	}
+	assets := readArchive(t, filepath.Join(dir, "build", "assets.zip"))
+	if got := assets["assets/demo/lang/en_us.json"]; got != "{}\n" {
+		t.Fatalf("unexpected asset content %q", got)
+	}
+	if _, exists := assets["resources/demo/lang/en_us.json"]; exists {
+		t.Fatal("resource pack contains the source directory name")
+	}
+}
+
+func TestBuildAssetsFlagOverridesConfiguredDirectory(t *testing.T) {
+	dir := createWorkspace(t, map[string]string{
+		"pack.mcmeta":                  validPackMetadata,
+		"resources/demo/lang/old.json": "{}\n",
+		"data/demo/dialog/start.txt":   "Hello\n",
+		"stc.json":                     `{"pack.assetsDirectory":"resources"}`,
+	})
+	assetsDir := createWorkspace(t, map[string]string{"demo/lang/new.json": "{}\n"})
+	output, err := runCommand(t, "build", "--assets", assetsDir, dir)
+	if err != nil {
+		t.Fatalf("build failed: %v (%s)", err, output)
+	}
+	assets := readArchive(t, filepath.Join(dir, "build", "assets.zip"))
+	if got := assets["assets/demo/lang/new.json"]; got != "{}\n" {
+		t.Fatalf("unexpected asset content %q", got)
+	}
+	if _, exists := assets["assets/demo/lang/old.json"]; exists {
+		t.Fatal("resource pack contains files from the configured directory")
+	}
+}
+
+func TestBuildDeployUsesSourceDirectories(t *testing.T) {
+	dir := createWorkspace(t, map[string]string{"pack.mcmeta": validPackMetadata})
+	assetsDir := createWorkspace(t, map[string]string{"demo/lang/en_us.json": "{}\n"})
+	dataDir := createWorkspace(t, map[string]string{"demo/dialog/start.txt": "Hello\n"})
+	minecraft := t.TempDir()
+	worldDir := filepath.Join(minecraft, "saves", "Test World")
+	if err := os.MkdirAll(worldDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	packName := filepath.Base(dir)
+	output, err := runCommand(t, "build", "--world", worldDir, "--assets", assetsDir, "--data", dataDir, dir)
+	if err != nil {
+		t.Fatalf("build failed: %v (%s)", err, output)
+	}
+	content, err := os.ReadFile(filepath.Join(minecraft, "resourcepacks", packName, "assets", "demo", "lang", "en_us.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(content) != "{}\n" {
+		t.Fatalf("unexpected asset content %q", content)
+	}
+	content, err = os.ReadFile(filepath.Join(worldDir, "datapacks", packName, "data", "demo", "dialog", "start.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(content) != "Hello\n" {
+		t.Fatalf("unexpected data content %q", content)
+	}
+}
+
 func TestBuildDeployUsesConfiguredDataDirectory(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
 		"pack.mcmeta":                   validPackMetadata,

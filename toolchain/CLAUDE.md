@@ -36,10 +36,11 @@ npm test
 
 `stc` 的源码在 `stc/`。语言服务器支持语义高亮、诊断、转到定义与重命名；它从文档所在目录向上查找 `stc.json` 确定工作区，找不到时按 `data/<命名空间>/dialog` 推断数据包目录。
 
-工作区根目录可放置 `stc.json` 与 `.stc/overrides.json`，两个文件都使用带点号的扁平键名；先读取 `stc.json`，再用 `overrides.json` 覆盖同名键。`.stc/` 只存放本机配置，不应纳入版本控制。`pack.dataDirectory` 与 `build.watch.outputWorldDir` 的值是字符串，`editor.lintCondition` 的值是布尔值；类型错误会让读取该键的工具报错，未知键忽略。
+工作区根目录可放置 `stc.json` 与 `.stc/overrides.json`，两个文件都使用带点号的扁平键名；先读取 `stc.json`，再用 `overrides.json` 覆盖同名键。`.stc/` 只存放本机配置，不应纳入版本控制。`pack.assetsDirectory`、`pack.dataDirectory` 与 `build.watch.outputWorldDir` 的值是字符串，`editor.lintCondition` 的值是布尔值；类型错误会让读取该键的工具报错，未知键忽略。
 
 | 键 | 缺省值 | 作用 |
 | --- | --- | --- |
+| `pack.assetsDirectory` | `assets` | 资源包源目录，`build` 与 `--watch` 使用。不能等于工作区根目录，也不能位于 `build/` 下。 |
 | `pack.dataDirectory` | `data` | 数据包源目录，`lint`、`build` 与语言服务器共用。不能等于工作区根目录，也不能位于 `build/` 下。 |
 | `build.watch.outputWorldDir` | 空 | `stc build --watch` 未传 `--world` 时的默认存档目录。 |
 | `editor.lintCondition` | `true` | VS Code 扩展是否对条件表达式执行 JavaScript 诊断。 |
@@ -47,8 +48,8 @@ npm test
 命令：
 
 - `stc lsp`：通过标准输入输出运行语言服务器。
-- `stc lint [workspace]`：检查数据包目录下全部 `<命名空间>/dialog/` 中的 `.txt` 脚本，并解析 `goto`、`expect` 的跨文件引用。
-- `stc build [workspace]`：读取工作区 `pack.mcmeta`，生成 `build/assets.zip` 与 `build/data.zip`。`pack.description` 由两个包共用，`pack.resourcepack` 与 `pack.datapack` 分别写入资源包与数据包的元数据。
+- `stc lint [--data <目录>] [workspace]`：检查数据包目录下全部 `<命名空间>/dialog/` 中的 `.txt` 脚本，并解析 `goto`、`expect` 的跨文件引用。
+- `stc build [--assets <目录>] [--data <目录>] [workspace]`：读取工作区 `pack.mcmeta`，生成 `build/assets.zip` 与 `build/data.zip`。`pack.description` 由两个包共用，`pack.resourcepack` 与 `pack.datapack` 分别写入资源包与数据包的元数据。`--assets` 与 `--data` 覆盖源目录，相对当前目录解析，分别优先于 `pack.assetsDirectory` 与 `pack.dataDirectory`；`--watch` 监视覆盖后的目录。
 - `stc build --world <存档目录> [workspace]`：把两个包以目录形式部署到存档的 `datapacks/` 与 `resourcepacks/`。存档目录是 `<Minecraft 根目录>/saves/<世界名称>`，Minecraft 根目录由它的位置反推。
 - `stc build --watch`：在首次构建后继续运行，文件变化后重新构建。未传 `--world` 时读取 `build.watch.outputWorldDir`，没有这个键时继续生成压缩包。
 - `stc fmt [path]`：格式化文件或目录下的 `.txt` 脚本，路径指向工作区时使用 `pack.dataDirectory`。

@@ -27,6 +27,9 @@ func TestLoadConfigDefaults(t *testing.T) {
 	if config.Root != root {
 		t.Fatalf("unexpected root %q", config.Root)
 	}
+	if config.AssetsDirectory != filepath.Join(root, "assets") {
+		t.Fatalf("unexpected assets directory %q", config.AssetsDirectory)
+	}
 	if config.DataDirectory != filepath.Join(root, "data") {
 		t.Fatalf("unexpected data directory %q", config.DataDirectory)
 	}
@@ -37,8 +40,8 @@ func TestLoadConfigDefaults(t *testing.T) {
 
 func TestLoadConfigMergesOverrides(t *testing.T) {
 	root := t.TempDir()
-	writeConfig(t, root, "stc.json", `{"build.watch.outputWorldDir":"shared","pack.dataDirectory":"scripts"}`)
-	writeConfig(t, root, ".stc/overrides.json", `{"build.watch.outputWorldDir":"local"}`)
+	writeConfig(t, root, "stc.json", `{"build.watch.outputWorldDir":"shared","pack.dataDirectory":"scripts","pack.assetsDirectory":"resources"}`)
+	writeConfig(t, root, ".stc/overrides.json", `{"build.watch.outputWorldDir":"local","pack.assetsDirectory":"local-resources"}`)
 	config, err := LoadConfig(root)
 	if err != nil {
 		t.Fatal(err)
@@ -48,6 +51,9 @@ func TestLoadConfigMergesOverrides(t *testing.T) {
 	}
 	if config.DataDirectory != filepath.Join(root, "scripts") {
 		t.Fatalf("unexpected data directory %q", config.DataDirectory)
+	}
+	if config.AssetsDirectory != filepath.Join(root, "local-resources") {
+		t.Fatalf("unexpected assets directory %q", config.AssetsDirectory)
 	}
 }
 
@@ -94,6 +100,10 @@ func TestLoadConfigRejectsInvalidFiles(t *testing.T) {
 		`{"pack.dataDirectory":"."}`,
 		`{"pack.dataDirectory":"build"}`,
 		`{"pack.dataDirectory":"build/nested"}`,
+		`{"pack.assetsDirectory":false}`,
+		`{"pack.assetsDirectory":"."}`,
+		`{"pack.assetsDirectory":"build"}`,
+		`{"pack.assetsDirectory":"build/nested"}`,
 	}
 	for _, content := range cases {
 		root := t.TempDir()

@@ -13,7 +13,7 @@ go build -o stc .
 
 ## 工作区结构
 
-`stc` 以目录作为工作区，根目录下放置 `pack.mcmeta`；`stc.json` 与 `.stc/overrides.json` 可选；与它们平行的是资源包目录 `assets/` 和数据包目录 `data/`。数据包目录可以用配置改到其他位置。
+`stc` 以目录作为工作区，根目录下放置 `pack.mcmeta`；`stc.json` 与 `.stc/overrides.json` 可选；与它们平行的是资源包目录 `assets/` 和数据包目录 `data/`。两个源目录都可以用配置改到其他位置。
 
 ```
 <工作区>/
@@ -49,14 +49,17 @@ go build -o stc .
 
 `assets/` 按标准资源包结构组织，数据包目录按标准数据包结构组织。命令接受一个可选的工作区路径，省略时使用当前目录。
 
+`stc build` 接受 `--assets <目录>` 与 `--data <目录>`，`stc lint` 接受 `--data <目录>`，覆盖资源包与数据包源目录，供其他工具在不修改工作区配置的情况下指定自己的目录。相对路径按运行命令时的工作目录解析；`--assets` 优先于 `pack.assetsDirectory`，`--data` 优先于 `pack.dataDirectory`。
+
 ## 配置
 
 `stc.json` 存放工作区共享配置，`.stc/overrides.json` 存放只在本机生效的覆盖。两个文件都可省略。读取时先解析 `stc.json`，再用 `overrides.json` 的同名键覆盖。`.stc/` 只存放本机配置，不应纳入版本控制。
 
-配置使用带点号的扁平键名，不嵌套对象。`pack.dataDirectory` 与 `build.watch.outputWorldDir` 的值必须是字符串，`editor.lintCondition` 的值必须是布尔值；`null` 与错误的类型会让读取该键的工具报错；路径为空或 JSON 无效同样报错；未知键忽略。相对路径按工作区根目录解析，绝对路径保持不变。
+配置使用带点号的扁平键名，不嵌套对象。`pack.assetsDirectory`、`pack.dataDirectory` 与 `build.watch.outputWorldDir` 的值必须是字符串，`editor.lintCondition` 的值必须是布尔值；`null` 与错误的类型会让读取该键的工具报错；路径为空或 JSON 无效同样报错；未知键忽略。相对路径按工作区根目录解析，绝对路径保持不变。
 
 | 键 | 缺省值 | 作用 |
 | --- | --- | --- |
+| `pack.assetsDirectory` | `assets` | 资源包源目录，`build` 与 `--watch` 使用。不能等于工作区根目录，也不能位于 `build/` 下。 |
 | `pack.dataDirectory` | `data` | 数据包源目录，`lint`、`build` 与语言服务器共用。不能等于工作区根目录，也不能位于 `build/` 下。 |
 | `build.watch.outputWorldDir` | 空 | `stc build --watch` 未传 `--world` 时使用的存档目录。只在 `--watch` 下生效。 |
 | `editor.lintCondition` | `true` | VS Code 扩展是否对条件表达式执行 JavaScript 语法检查与诊断。关闭后补全与悬停仍然可用。 |
@@ -71,9 +74,9 @@ VS Code 设置 `storyteller.editor.lintCondition` 可以覆盖 `editor.lintCondi
 }
 ```
 
-`stc lint [workspace]` 检查数据包目录下 `<命名空间>/dialog/` 中的全部 `.txt` 脚本，按 `文件:行:列: 级别: 消息` 输出诊断，存在错误时以非零状态退出。跨文件引用按脚本 ID 解析：目标脚本在工作区内但对话不存在时报错，目标脚本不在工作区内时输出警告。
+`stc lint [--data <目录>] [workspace]` 检查数据包目录下 `<命名空间>/dialog/` 中的全部 `.txt` 脚本，按 `文件:行:列: 级别: 消息` 输出诊断，存在错误时以非零状态退出。跨文件引用按脚本 ID 解析：目标脚本在工作区内但对话不存在时报错，目标脚本不在工作区内时输出警告。
 
-`stc build [workspace]` 在工作区下创建 `build/` 目录，生成两个压缩包：
+`stc build [--assets <目录>] [--data <目录>] [workspace]` 在工作区下创建 `build/` 目录，生成两个压缩包：
 
 - `build/assets.zip`：资源包，根目录包含 `assets/` 的内容与生成的 `pack.mcmeta`，元数据取自 `pack.resourcepack`。
 - `build/data.zip`：数据包，根目录包含数据包目录的内容，放在 `data/` 下，并附带生成的 `pack.mcmeta`，元数据取自 `pack.datapack`。
@@ -85,7 +88,7 @@ VS Code 设置 `storyteller.editor.lintCondition` 可以覆盖 `editor.lintCondi
 
 `--world` 的相对路径按运行命令时的工作目录解析。部署会替换目标目录中的 `pack.mcmeta` 与对应的 `assets/` 或 `data/` 目录，保留目录里的其他文件。
 
-`stc build --watch` 在首次构建后继续运行，监视工作区的 `pack.mcmeta`、`stc.json`、`.stc/overrides.json`、`assets/` 与数据包目录，文件变化停止 200 毫秒后重新构建。未传 `--world` 且配置了 `build.watch.outputWorldDir` 时，首次构建与后续重建都会部署到该存档目录；没有这个键时生成压缩包。命令行显式传入的 `--world` 始终优先。
+`stc build --watch` 在首次构建后继续运行，监视工作区的 `pack.mcmeta`、`stc.json`、`.stc/overrides.json` 与资源包、数据包源目录（`--assets` 与 `--data` 覆盖后的位置），文件变化停止 200 毫秒后重新构建。未传 `--world` 且配置了 `build.watch.outputWorldDir` 时，首次构建与后续重建都会部署到该存档目录；没有这个键时生成压缩包。命令行显式传入的 `--world` 始终优先。
 
 ## 日志
 

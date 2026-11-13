@@ -14,8 +14,8 @@ import (
 	"io.ib67.mods.storyteller/toolchain/internal/workspace"
 )
 
-func watchWorkspace(root string, rebuild func() error, logger *logging.Logger) error {
-	absoluteRoot, err := filepath.Abs(root)
+func watchWorkspace(options buildOptions, rebuild func() error, logger *logging.Logger) error {
+	absoluteRoot, err := filepath.Abs(options.root)
 	if err != nil {
 		return err
 	}
@@ -25,14 +25,22 @@ func watchWorkspace(root string, rebuild func() error, logger *logging.Logger) e
 	}
 	defer watcher.Close()
 
+	assetsDir := ""
 	dataDir := ""
 	addWatches := func() error {
 		current, err := workspace.LoadConfig(absoluteRoot)
 		if err != nil {
 			return err
 		}
-		dataDir = current.DataDirectory
-		for _, directory := range []string{absoluteRoot, filepath.Join(absoluteRoot, "assets"), dataDir} {
+		assetsDir, err = resolveSourceDirectory(current.AssetsDirectory, options.assetsDir)
+		if err != nil {
+			return err
+		}
+		dataDir, err = resolveSourceDirectory(current.DataDirectory, options.dataDir)
+		if err != nil {
+			return err
+		}
+		for _, directory := range []string{absoluteRoot, assetsDir, dataDir} {
 			info, err := os.Stat(directory)
 			if err != nil {
 				if errors.Is(err, fs.ErrNotExist) {
@@ -71,7 +79,7 @@ func watchWorkspace(root string, rebuild func() error, logger *logging.Logger) e
 			if !ok {
 				return nil
 			}
-			if !watchRelevant(event.Name, absoluteRoot, dataDir) {
+			if !watchRelevant(event.Name, absoluteRoot, assetsDir, dataDir) {
 				continue
 			}
 			logger.Debugf("changed %s", event.Name)
@@ -101,7 +109,7 @@ func watchWorkspace(root string, rebuild func() error, logger *logging.Logger) e
 	}
 }
 
-func watchRelevant(name, root, dataDir string) bool {
+func watchRelevant(name, root, assetsDir, dataDir string) bool {
 	cleaned := filepath.Clean(name)
 	for _, path := range []string{
 		filepath.Join(root, "pack.mcmeta"),
@@ -112,7 +120,7 @@ func watchRelevant(name, root, dataDir string) bool {
 			return true
 		}
 	}
-	for _, directory := range []string{filepath.Join(root, "assets"), dataDir} {
+	for _, directory := range []string{assetsDir, dataDir} {
 		if directory == "" {
 			continue
 		}

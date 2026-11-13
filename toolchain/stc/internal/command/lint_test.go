@@ -85,6 +85,18 @@ func TestLintRequiresDataDirectory(t *testing.T) {
 	}
 }
 
+func TestLintUsesDataFlag(t *testing.T) {
+	dir := createWorkspace(t, map[string]string{"pack.mcmeta": validPackMetadata})
+	dataDir := createWorkspace(t, map[string]string{"demo/dialog/start.txt": "[goto]\n"})
+	output, err := runCommand(t, "lint", "--data", dataDir, dir)
+	if err == nil {
+		t.Fatalf("expected lint to fail, output %q", output)
+	}
+	if !strings.Contains(output, "start.txt:1:2: error: goto requires a dialog reference") {
+		t.Fatalf("unexpected output %q", output)
+	}
+}
+
 func TestLintUsesConfiguredDataDirectory(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
 		"pack.mcmeta":                   validPackMetadata,

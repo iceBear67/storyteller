@@ -17,7 +17,8 @@ import (
 )
 
 func newLintCommand() *cobra.Command {
-	return &cobra.Command{
+	var dataDir string
+	command := &cobra.Command{
 		Use:   "lint [workspace]",
 		Short: "Check every dialog script in a workspace",
 		Args:  cobra.MaximumNArgs(1),
@@ -30,13 +31,16 @@ func newLintCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			dataDir := current.Config.DataDirectory
-			info, err := os.Stat(dataDir)
+			sourceDir, err := resolveSourceDirectory(current.Config.DataDirectory, dataDir)
+			if err != nil {
+				return err
+			}
+			info, err := os.Stat(sourceDir)
 			if err != nil {
 				return err
 			}
 			if !info.IsDir() {
-				return fmt.Errorf("%s is not a directory", dataDir)
+				return fmt.Errorf("%s is not a directory", sourceDir)
 			}
 
 			type loadedScript struct {
@@ -56,7 +60,7 @@ func newLintCommand() *cobra.Command {
 			scripts := make(map[string]*dialog.Script)
 			scriptPaths := make(map[string]string)
 
-			namespaces, err := os.ReadDir(dataDir)
+			namespaces, err := os.ReadDir(sourceDir)
 			if err != nil {
 				return err
 			}
@@ -64,7 +68,7 @@ func newLintCommand() *cobra.Command {
 				if !namespace.IsDir() {
 					continue
 				}
-				dialogDir := filepath.Join(dataDir, namespace.Name(), "dialog")
+				dialogDir := filepath.Join(sourceDir, namespace.Name(), "dialog")
 				info, err := os.Stat(dialogDir)
 				if err != nil {
 					if errors.Is(err, fs.ErrNotExist) {
@@ -183,6 +187,8 @@ func newLintCommand() *cobra.Command {
 			return nil
 		},
 	}
+	command.Flags().StringVar(&dataDir, "data", "", "Data pack source directory, defaults to the workspace data directory")
+	return command
 }
 
 func columnAt(text string, offset int) int {
