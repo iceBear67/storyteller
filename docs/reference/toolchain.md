@@ -6,7 +6,7 @@ Storyteller 的开发工具链由两部分组成：VS Code 扩展提供对话脚
 
 ### 安装与设置
 
-安装 Storyteller Dialog LSP 扩展后，`data/*/dialog/` 下的 `.txt` 文件自动识别为对话脚本，提供语义高亮、诊断、转到定义与重命名。
+安装 Storyteller Dialog LSP 扩展后，`data/*/dialog/` 下的 `.txt` 文件自动识别为对话脚本，提供语义高亮、诊断、转到定义与重命名；`data/*/scripts/` 下的 `.js` 文件提供状态键补全。
 
 `storyteller.stcPath` 设置指定 `stc` 可执行文件的位置：
 
@@ -26,6 +26,12 @@ Storyteller 的开发工具链由两部分组成：VS Code 扩展提供对话脚
 - 状态键按工作区内 `update [global] 键名 值` 与 `delete [global] 键名` 的用法收集并推断类型：布尔、整数与小数都推断为 `number`，字符串为 `string`，同一键出现不同种类或只被 `delete` 时为 `any`；全局键作为 `global` 对象的属性补全。
 
 状态键只按是否出现收集，不分析先后顺序与分支；命令读取已打开文档的内容，未保存的修改同样生效。
+
+### 脚本函数的状态补全
+
+`data/<命名空间>/scripts/` 下的 `.js` 文件里，输入 `state.` 或 `globalState.` 会按同一份状态符号表补全键名：玩家键来自 `state`，全局键来自 `globalState`，类型显示在补全项详情里。`state["` 与 `globalState['` 可以直接补全包含 `-`、`.` 等字符的键名。对话脚本内容或磁盘文件变化后，符号表重新读取。
+
+`editor.scriptCompletion` 控制这项补全，缺省为 `true`，VS Code 设置 `storyteller.editor.scriptCompletion` 可以覆盖它。优先级与 `editor.lintCondition` 相同：工作区文件夹值、工作区值、项目配置、用户设置、缺省值。
 
 ## stc 命令行
 

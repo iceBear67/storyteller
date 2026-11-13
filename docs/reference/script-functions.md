@@ -61,6 +61,10 @@ return state.visits;
 | `ctx.server` | 服务器 |
 | `ctx.scriptId` | 当前脚本名称 |
 
+## 编辑器补全
+
+使用 VS Code 与[工具链扩展](./toolchain.md)时，`data/<命名空间>/scripts/` 下的 `.js` 文件在 `state.` 与 `globalState.` 之后补全数据包里由对话脚本 `update`、`delete` 使用过的状态键，类型推断与对话条件相同。`state["` 与 `globalState['` 形式的方括号访问可以补全包含 `-`、`.` 等字符的键。项目配置 `editor.scriptCompletion` 或 VS Code 设置 `storyteller.editor.scriptCompletion` 可以关闭这项补全，缺省开启。
+
 ## 类型转换
 
 写入状态时，JavaScript 的布尔、字符串、数字、数组与普通对象会转换为状态存储支持的类型。整数按 `Int`、`Long` 的顺序选择，带小数的数字存为 `Double`。非有限数字、数组或对象里的 `null`、函数与宿主对象会被拒绝。转换深度上限为 64。

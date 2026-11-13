@@ -6,8 +6,10 @@ const path = require("path");
 const {
   findConfigRoot,
   loadConfig,
-  lintJavaScriptForFile,
-  resolveLintJavaScript,
+  lintConditionForFile,
+  scriptCompletionForFile,
+  resolveLintCondition,
+  resolveScriptCompletion,
 } = require("./config");
 
 function tempDir(t) {
@@ -27,35 +29,76 @@ function dialogFile(root) {
   return writeFile(root, path.join("data", "demo", "dialog", "start.txt"), "Alice: hi\n");
 }
 
-test("leaves editor.lintJavaScript undefined without a config", (t) => {
+function scriptFile(root) {
+  return writeFile(root, path.join("data", "demo", "scripts", "quest.js"), "return;\n");
+}
+
+test("leaves editor.lintCondition undefined without a config", (t) => {
   const root = tempDir(t);
-  assert.equal(lintJavaScriptForFile(dialogFile(root)), undefined);
+  assert.equal(lintConditionForFile(dialogFile(root)), undefined);
 });
 
-test("resolves lint precedence", () => {
-  assert.equal(resolveLintJavaScript(true, false, false, false), true);
-  assert.equal(resolveLintJavaScript(undefined, true, false, false), true);
-  assert.equal(resolveLintJavaScript(undefined, undefined, false, true), false);
-  assert.equal(resolveLintJavaScript(undefined, undefined, undefined, false), false);
-  assert.equal(resolveLintJavaScript(undefined, undefined, undefined, undefined), true);
-  assert.equal(resolveLintJavaScript("true", undefined, false, undefined), false);
+test("resolves lint condition precedence", () => {
+  assert.equal(resolveLintCondition(true, false, false, false), true);
+  assert.equal(resolveLintCondition(undefined, true, false, false), true);
+  assert.equal(resolveLintCondition(undefined, undefined, false, true), false);
+  assert.equal(resolveLintCondition(undefined, undefined, undefined, false), false);
+  assert.equal(resolveLintCondition(undefined, undefined, undefined, undefined), true);
+  assert.equal(resolveLintCondition("true", undefined, false, undefined), false);
 });
 
-test("reads editor.lintJavaScript from stc.json", (t) => {
+test("reads editor.lintCondition from stc.json", (t) => {
   const root = tempDir(t);
-  writeFile(root, "stc.json", `{"editor.lintJavaScript":false}`);
-  assert.equal(lintJavaScriptForFile(dialogFile(root)), false);
+  writeFile(root, "stc.json", `{"editor.lintCondition":false}`);
+  assert.equal(lintConditionForFile(dialogFile(root)), false);
 });
 
 test("overrides win over stc.json", (t) => {
   const root = tempDir(t);
-  writeFile(root, "stc.json", `{"editor.lintJavaScript":true}`);
-  writeFile(root, path.join(".stc", "overrides.json"), `{"editor.lintJavaScript":false}`);
-  assert.equal(lintJavaScriptForFile(dialogFile(root)), false);
+  writeFile(root, "stc.json", `{"editor.lintCondition":true}`);
+  writeFile(root, path.join(".stc", "overrides.json"), `{"editor.lintCondition":false}`);
+  assert.equal(lintConditionForFile(dialogFile(root)), false);
 
-  writeFile(root, "stc.json", `{"editor.lintJavaScript":false}`);
-  writeFile(root, path.join(".stc", "overrides.json"), `{"editor.lintJavaScript":true}`);
-  assert.equal(lintJavaScriptForFile(dialogFile(root)), true);
+  writeFile(root, "stc.json", `{"editor.lintCondition":false}`);
+  writeFile(root, path.join(".stc", "overrides.json"), `{"editor.lintCondition":true}`);
+  assert.equal(lintConditionForFile(dialogFile(root)), true);
+});
+
+test("leaves editor.scriptCompletion undefined without a config", (t) => {
+  const root = tempDir(t);
+  assert.equal(scriptCompletionForFile(scriptFile(root)), undefined);
+});
+
+test("resolves script completion precedence", () => {
+  assert.equal(resolveScriptCompletion(true, false, false, false), true);
+  assert.equal(resolveScriptCompletion(undefined, true, false, false), true);
+  assert.equal(resolveScriptCompletion(undefined, undefined, false, true), false);
+  assert.equal(resolveScriptCompletion(undefined, undefined, undefined, false), false);
+  assert.equal(resolveScriptCompletion(undefined, undefined, undefined, undefined), true);
+  assert.equal(resolveScriptCompletion("true", undefined, false, undefined), false);
+});
+
+test("reads editor.scriptCompletion from stc.json", (t) => {
+  const root = tempDir(t);
+  writeFile(root, "stc.json", `{"editor.scriptCompletion":false}`);
+  assert.equal(scriptCompletionForFile(scriptFile(root)), false);
+});
+
+test("overrides win for editor.scriptCompletion", (t) => {
+  const root = tempDir(t);
+  writeFile(root, "stc.json", `{"editor.scriptCompletion":true}`);
+  writeFile(root, path.join(".stc", "overrides.json"), `{"editor.scriptCompletion":false}`);
+  assert.equal(scriptCompletionForFile(scriptFile(root)), false);
+
+  writeFile(root, "stc.json", `{"editor.scriptCompletion":false}`);
+  writeFile(root, path.join(".stc", "overrides.json"), `{"editor.scriptCompletion":true}`);
+  assert.equal(scriptCompletionForFile(scriptFile(root)), true);
+});
+
+test("requires a boolean value for editor.scriptCompletion", (t) => {
+  const root = tempDir(t);
+  writeFile(root, "stc.json", `{"editor.scriptCompletion":"false"}`);
+  assert.throws(() => scriptCompletionForFile(scriptFile(root)), /must be a boolean/);
 });
 
 test("reads build.watch.outputWorldDir from stc.json", (t) => {
@@ -87,25 +130,25 @@ test("requires a non-empty string for build.watch.outputWorldDir", (t) => {
 
 test("ignores unknown keys", (t) => {
   const root = tempDir(t);
-  writeFile(root, "stc.json", `{"editor.lintJavaScript":false,"unknown.key":5}`);
-  assert.equal(lintJavaScriptForFile(dialogFile(root)), false);
+  writeFile(root, "stc.json", `{"editor.lintCondition":false,"unknown.key":5}`);
+  assert.equal(lintConditionForFile(dialogFile(root)), false);
 });
 
 test("requires a boolean value", (t) => {
   const shared = tempDir(t);
-  writeFile(shared, "stc.json", `{"editor.lintJavaScript":"false"}`);
-  assert.throws(() => lintJavaScriptForFile(dialogFile(shared)), /must be a boolean/);
+  writeFile(shared, "stc.json", `{"editor.lintCondition":"false"}`);
+  assert.throws(() => lintConditionForFile(dialogFile(shared)), /must be a boolean/);
 
   const override = tempDir(t);
   writeFile(override, "stc.json", "{}");
-  writeFile(override, path.join(".stc", "overrides.json"), `{"editor.lintJavaScript":null}`);
+  writeFile(override, path.join(".stc", "overrides.json"), `{"editor.lintCondition":null}`);
   assert.throws(() => loadConfig(override), /must be a boolean/);
 });
 
 test("rejects malformed json", (t) => {
   const root = tempDir(t);
   writeFile(root, "stc.json", `{`);
-  assert.throws(() => lintJavaScriptForFile(dialogFile(root)), /cannot parse/);
+  assert.throws(() => lintConditionForFile(dialogFile(root)), /cannot parse/);
 });
 
 test("rejects a non-object top level", (t) => {
@@ -133,6 +176,6 @@ test("rejects a config directory", (t) => {
 
 test("ignores overrides without stc.json", (t) => {
   const root = tempDir(t);
-  writeFile(root, path.join(".stc", "overrides.json"), `{"editor.lintJavaScript":false}`);
-  assert.equal(lintJavaScriptForFile(dialogFile(root)), undefined);
+  writeFile(root, path.join(".stc", "overrides.json"), `{"editor.lintCondition":false}`);
+  assert.equal(lintConditionForFile(dialogFile(root)), undefined);
 });

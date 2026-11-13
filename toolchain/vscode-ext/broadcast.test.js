@@ -59,10 +59,10 @@ test("keeps other override keys", (t) => {
   const root = tempDir(t);
   const file = path.join(root, ".stc", "overrides.json");
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `{"editor.lintJavaScript":false}`);
+  fs.writeFileSync(file, `{"editor.lintCondition":false}`);
   writeWorldDeployment(root, path.join(root, "..", "run", "saves", "New World"));
   assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), {
-    "editor.lintJavaScript": false,
+    "editor.lintCondition": false,
     "build.watch.outputWorldDir": path.join("..", "run", "saves", "New World"),
   });
 });

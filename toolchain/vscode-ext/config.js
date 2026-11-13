@@ -3,7 +3,8 @@ const path = require("path");
 
 const CONFIG_FILE = "stc.json";
 const OVERRIDES_FILE = path.join(".stc", "overrides.json");
-const LINT_JAVASCRIPT_KEY = "editor.lintJavaScript";
+const LINT_CONDITION_KEY = "editor.lintCondition";
+const SCRIPT_COMPLETION_KEY = "editor.scriptCompletion";
 const OUTPUT_WORLD_KEY = "build.watch.outputWorldDir";
 
 function findConfigRoot(startDir) {
@@ -33,7 +34,8 @@ function findConfigRoot(startDir) {
 }
 
 function loadConfig(root) {
-  let lintJavaScript;
+  let lintCondition;
+  let scriptCompletion;
   let outputWorldDir;
   for (const name of [CONFIG_FILE, OVERRIDES_FILE]) {
     const file = path.join(root, name);
@@ -55,12 +57,19 @@ function loadConfig(root) {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error(`${file} must contain a JSON object`);
     }
-    if (Object.prototype.hasOwnProperty.call(parsed, LINT_JAVASCRIPT_KEY)) {
-      const value = parsed[LINT_JAVASCRIPT_KEY];
+    if (Object.prototype.hasOwnProperty.call(parsed, LINT_CONDITION_KEY)) {
+      const value = parsed[LINT_CONDITION_KEY];
       if (typeof value !== "boolean") {
-        throw new Error(`${LINT_JAVASCRIPT_KEY} must be a boolean in ${file}`);
+        throw new Error(`${LINT_CONDITION_KEY} must be a boolean in ${file}`);
       }
-      lintJavaScript = value;
+      lintCondition = value;
+    }
+    if (Object.prototype.hasOwnProperty.call(parsed, SCRIPT_COMPLETION_KEY)) {
+      const value = parsed[SCRIPT_COMPLETION_KEY];
+      if (typeof value !== "boolean") {
+        throw new Error(`${SCRIPT_COMPLETION_KEY} must be a boolean in ${file}`);
+      }
+      scriptCompletion = value;
     }
     if (Object.prototype.hasOwnProperty.call(parsed, OUTPUT_WORLD_KEY)) {
       const value = parsed[OUTPUT_WORLD_KEY];
@@ -70,18 +79,26 @@ function loadConfig(root) {
       outputWorldDir = value;
     }
   }
-  return { lintJavaScript, outputWorldDir };
+  return { lintCondition, scriptCompletion, outputWorldDir };
 }
 
-function lintJavaScriptForFile(filePath) {
+function lintConditionForFile(filePath) {
   const root = findConfigRoot(path.dirname(filePath));
   if (!root) {
     return undefined;
   }
-  return loadConfig(root).lintJavaScript;
+  return loadConfig(root).lintCondition;
 }
 
-function resolveLintJavaScript(workspaceFolderValue, workspaceValue, projectValue, globalValue) {
+function scriptCompletionForFile(filePath) {
+  const root = findConfigRoot(path.dirname(filePath));
+  if (!root) {
+    return undefined;
+  }
+  return loadConfig(root).scriptCompletion;
+}
+
+function resolveLintCondition(workspaceFolderValue, workspaceValue, projectValue, globalValue) {
   for (const value of [workspaceFolderValue, workspaceValue, projectValue, globalValue]) {
     if (typeof value === "boolean") {
       return value;
@@ -90,4 +107,20 @@ function resolveLintJavaScript(workspaceFolderValue, workspaceValue, projectValu
   return true;
 }
 
-module.exports = { findConfigRoot, loadConfig, lintJavaScriptForFile, resolveLintJavaScript };
+function resolveScriptCompletion(workspaceFolderValue, workspaceValue, projectValue, globalValue) {
+  for (const value of [workspaceFolderValue, workspaceValue, projectValue, globalValue]) {
+    if (typeof value === "boolean") {
+      return value;
+    }
+  }
+  return true;
+}
+
+module.exports = {
+  findConfigRoot,
+  loadConfig,
+  lintConditionForFile,
+  scriptCompletionForFile,
+  resolveLintCondition,
+  resolveScriptCompletion,
+};

@@ -1,6 +1,6 @@
 const crypto = require("crypto");
 const vscode = require("vscode");
-const { lintJavaScriptForFile, resolveLintJavaScript } = require("./config");
+const { lintConditionForFile, resolveLintCondition } = require("./config");
 
 const LANGUAGE_ID = "storyteller-dialog";
 const VIRTUAL_SCHEME = "storyteller-js";
@@ -175,20 +175,20 @@ class ConditionFeatures {
     return this.rebuild(document);
   }
 
-  lintJavaScriptFor(document) {
+  lintConditionFor(document) {
     if (document.uri.scheme !== "file") {
       return true;
     }
     const inspected = vscode.workspace
       .getConfiguration("storyteller", document.uri)
-      .inspect("editor.lintJavaScript");
+      .inspect("editor.lintCondition");
     let project;
     try {
-      project = lintJavaScriptForFile(document.uri.fsPath);
+      project = lintConditionForFile(document.uri.fsPath);
     } catch (error) {
       this.reportConfigurationFailure(error);
     }
-    return resolveLintJavaScript(
+    return resolveLintCondition(
       inspected?.workspaceFolderValue,
       inspected?.workspaceValue,
       project,
@@ -218,7 +218,7 @@ class ConditionFeatures {
     }
     entry.spans = spans;
     entry.version = document.version;
-    const built = virtualContent(text, spans, this.symbols.get(key), this.lintJavaScriptFor(document));
+    const built = virtualContent(text, spans, this.symbols.get(key), this.lintConditionFor(document));
     entry.preambleLines = built.preambleLines;
     if (entry.content !== built.content) {
       entry.content = built.content;
@@ -324,7 +324,7 @@ class ConditionFeatures {
     if (this.disposed || document.languageId !== LANGUAGE_ID) {
       return;
     }
-    if (!this.lintJavaScriptFor(document)) {
+    if (!this.lintConditionFor(document)) {
       this.clearDiagnostics(document.uri);
       return;
     }
@@ -361,7 +361,7 @@ class ConditionFeatures {
       this.diagnostics.delete(uri);
       return;
     }
-    if (!this.lintJavaScriptFor(document)) {
+    if (!this.lintConditionFor(document)) {
       this.diagnostics.delete(uri);
       return;
     }
@@ -473,7 +473,7 @@ function conditionAt(entry, position) {
   );
 }
 
-function virtualContent(text, spans, symbols, lintJavaScript) {
+function virtualContent(text, spans, symbols, lintCondition) {
   const lines = text.split(/\r?\n/);
   const byLine = new Map();
   for (const span of spans) {
@@ -504,7 +504,7 @@ function virtualContent(text, spans, symbols, lintJavaScript) {
     return characters.join("");
   });
   const declarations = declarationLines(symbols);
-  const directive = lintJavaScript ? CHECK_DIRECTIVE : NO_CHECK_DIRECTIVE;
+  const directive = lintCondition ? CHECK_DIRECTIVE : NO_CHECK_DIRECTIVE;
   return {
     content: [directive, "{", ...declarations, ...masked, "}"].join("\n"),
     preambleLines: 2 + declarations.length,
