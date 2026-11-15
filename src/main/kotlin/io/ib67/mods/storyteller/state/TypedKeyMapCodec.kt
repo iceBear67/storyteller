@@ -35,8 +35,8 @@ object TypedKeyMapCodec {
 
     fun encode(state: TypedKeyMap): CompoundTag {
         val tag = CompoundTag()
-        for (entry in state.entries()) {
-            tag.put(entry.key.name, encodeValue(entry.value))
+        for ((name, value) in state.entries) {
+            tag.put(name, encodeValue(value))
         }
         return tag
     }

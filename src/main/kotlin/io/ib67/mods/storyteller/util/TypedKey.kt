@@ -13,43 +13,37 @@ class TypedKey<V : Any>(val name: String) {
     }
 }
 
-open class TypedKeyMap {
-
-    internal class Entry(val key: TypedKey<*>, val value: Any)
-
-    private val entriesByName = mutableMapOf<String, Entry>()
+open class TypedKeyMap(
+    private val underlyingMap: MutableMap<String, Any> = LinkedHashMap(),
+) : Map<String, Any> by underlyingMap {
 
     var dirty: Boolean = false
         private set
 
-    val size: Int
-        get() = entriesByName.size
-
-    fun isEmpty(): Boolean = entriesByName.isEmpty()
-
-    open fun contains(key: TypedKey<*>): Boolean = entriesByName.containsKey(key.name)
+    open fun contains(key: TypedKey<*>): Boolean = underlyingMap.containsKey(key.name)
 
     open operator fun <V : Any> get(key: TypedKey<V>): V? {
         @Suppress("UNCHECKED_CAST")
-        return entriesByName[key.name]?.value as V?
+        return underlyingMap[key.name] as V?
     }
 
     operator fun <V : Any> set(key: TypedKey<V>, value: V) = put(key, value)
 
     fun <V : Any> remove(key: TypedKey<V>): V? {
-        @Suppress("UNCHECKED_CAST")
-        val previous = entriesByName.remove(key.name)?.value as V?
-        if (previous != null) {
-            dirty = true
+        if (!underlyingMap.containsKey(key.name)) {
+            return null
         }
+        @Suppress("UNCHECKED_CAST")
+        val previous = underlyingMap.remove(key.name) as V?
+        dirty = true
         return previous
     }
 
     fun clear() {
-        if (entriesByName.isEmpty()) {
+        if (underlyingMap.isEmpty()) {
             return
         }
-        entriesByName.clear()
+        underlyingMap.clear()
         dirty = true
     }
 
@@ -61,12 +55,10 @@ open class TypedKeyMap {
         dirty = true
     }
 
-    open fun namedValues(): Map<String, Any> = entriesByName.mapValues { (_, entry) -> entry.value }
-
-    internal fun entries(): Collection<Entry> = entriesByName.values
+    open fun namedValues(): Map<String, Any> = LinkedHashMap(underlyingMap)
 
     internal fun put(key: TypedKey<*>, value: Any) {
-        entriesByName[key.name] = Entry(key, value)
+        underlyingMap[key.name] = value
         dirty = true
     }
 }

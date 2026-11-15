@@ -1,5 +1,7 @@
 package io.ib67.mods.storyteller
 
+import io.ib67.mods.storyteller.util.EventPublishingMap
+import io.ib67.mods.storyteller.util.MapChangeEvent
 import io.ib67.mods.storyteller.util.TypedKey
 import io.ib67.mods.storyteller.util.TypedKeyMap
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -87,5 +89,50 @@ class TypedKeyMapTest {
         map[countKey] = 3
         map.clear()
         assertTrue(map.namedValues().isEmpty())
+    }
+
+    @Test
+    fun `map interface delegates to the underlying map`() {
+        val storage = LinkedHashMap<String, Any>()
+        val map = TypedKeyMap(storage)
+        map[countKey] = 3
+        assertEquals(3, map["count"])
+        assertEquals(setOf("count"), map.keys)
+        assertEquals(1, map.size)
+        assertEquals(mapOf("count" to 3), map.entries.associate { (key, value) -> key to value })
+        storage["external"] = 4
+        assertEquals(4, map["external"])
+    }
+
+    @Test
+    fun `facade writes through the provided map`() {
+        val storage = LinkedHashMap<String, Any>()
+        val map = TypedKeyMap(storage)
+        map[countKey] = 3
+        assertEquals(3, storage["count"])
+        assertEquals("count", map.namedValues().keys.single())
+        map.remove(countKey)
+        assertTrue(storage.isEmpty())
+    }
+
+    @Test
+    fun `facade publishes changes through the event publishing map`() {
+        val changes = mutableListOf<MapChangeEvent<String, Any>>()
+        val event = mapChangeEvent<String, Any>()
+        event.register { changes += it }
+        val map = TypedKeyMap(EventPublishingMap(event))
+        map[countKey] = 3
+        map.remove(countKey)
+        map[countKey] = 5
+        map.clear()
+        assertEquals(
+            listOf(
+                MapChangeEvent.Put("count", null, 3),
+                MapChangeEvent.Removed("count", 3),
+                MapChangeEvent.Put("count", null, 5),
+                MapChangeEvent.Cleared(mapOf("count" to 5)),
+            ),
+            changes,
+        )
     }
 }

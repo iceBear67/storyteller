@@ -231,7 +231,7 @@ class ScriptCommands(
             stateManager.playerState(player)
         }
         val prefix = builder.remaining
-        for (name in state.entries().map { it.key.name }.sorted()) {
+        for (name in state.keys.sorted()) {
             if (name !in RESERVED_KEY_NAMES && name.startsWith(prefix)) {
                 builder.suggest(name)
             }

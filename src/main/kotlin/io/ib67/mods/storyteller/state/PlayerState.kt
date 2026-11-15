@@ -15,7 +15,8 @@ import io.ib67.mods.storyteller.util.TypedKeyMap
 
 class PlayerState(
     private val fallbackState: TypedKeyMap? = null,
-) : TypedKeyMap() {
+    underlyingMap: MutableMap<String, Any> = LinkedHashMap(),
+) : TypedKeyMap(underlyingMap) {
 
     override fun <V : Any> get(key: TypedKey<V>): V? =
         super.get(key) ?: if (key.name in NON_FALLBACK_KEYS) null else fallbackState?.get(key)

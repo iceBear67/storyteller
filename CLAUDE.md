@@ -53,7 +53,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 - `npc`：NPC 定义解析、`NpcRegistry`、角色说话反馈。
 - `script`：数据包 JavaScript 脚本函数的注册、执行与状态视图。
 - `state`：玩家状态与全局状态的加载、保存。
-- `util`：`TypedKey` 与 `TypedKeyMap`。
+- `util`：`TypedKey`、`TypedKeyMap` 与 `EventPublishingMap`。
 - 根包：入口 `Storyteller`、`ActionEvents.kt` 中的 `renderDialogue` 与 `playCharacterSpeech`、`KnownKeys`、`DebugToggleEvent`。
 
 ## 对话脚本
@@ -76,7 +76,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 ## 状态与存档
 
-`TypedKeyMap` 按字符串名称保存任意值，`TypedKey` 是类型化的键。`PlayerState` 继承 `TypedKeyMap`，用 `KnownKeys.DIALOG_STACK` 保存 `DialogFrame` 列表，用 `KnownKeys.DIALOG_SCRIPT_CHECKSUM` 保存玩家使用的脚本校验和，用 `KnownKeys.DIALOG_SUSPENDED` 保存挂起标记，并通过 `currentFrame` 暴露顶层 frame。新增会话字段时修改 `DialogFrame` 与 `DialogFrameCodec`；其他玩家状态字段仍先在 `KnownKeys` 注册，再在 `PlayerState` 上添加属性。`DialogScript.resolve` 按对话 ID 解析出默认对话或子对话。
+`TypedKeyMap` 通过委托底层 Map 实现 `Map<String, Any>` 的读取接口，并提供按名称读写类型化值的方法；底层存储由构造参数传入 `MutableMap`，默认使用 `LinkedHashMap`。需要监听变更时，把 `EventPublishingMap` 包装在普通 `HashMap` 外作为底层存储传入；它通过构造函数接收一个 Fabric `Event<MapChangeListener<K, V>>`，在写入、删除、清空完成后调用该事件发布 `MapChangeEvent`。`TypedKey` 是类型化的键。`dirty`、`markClean()` 与 `markDirty()` 留在 `TypedKeyMap` 上，供存档判断使用。`PlayerState` 继承 `TypedKeyMap`，用 `KnownKeys.DIALOG_STACK` 保存 `DialogFrame` 列表，用 `KnownKeys.DIALOG_SCRIPT_CHECKSUM` 保存玩家使用的脚本校验和，用 `KnownKeys.DIALOG_SUSPENDED` 保存挂起标记，并通过 `currentFrame` 暴露顶层 frame。新增会话字段时修改 `DialogFrame` 与 `DialogFrameCodec`；其他玩家状态字段仍先在 `KnownKeys` 注册，再在 `PlayerState` 上添加属性。`DialogScript.resolve` 按对话 ID 解析出默认对话或子对话。
 
 `StateManager` 持有全部玩家状态与全局状态。服务器启动时加载全局状态，玩家状态在玩家加入时加载；服务器保存、服务器停止与玩家断开时写入 NBT：
 
