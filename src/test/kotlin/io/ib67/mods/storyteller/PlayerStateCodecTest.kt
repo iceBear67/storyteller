@@ -3,6 +3,7 @@ package io.ib67.mods.storyteller
 import io.ib67.mods.storyteller.dialog.DialogRef
 import io.ib67.mods.storyteller.dialog.session.DialogFrame
 import io.ib67.mods.storyteller.state.PlayerState
+import io.ib67.mods.storyteller.state.StateView
 import io.ib67.mods.storyteller.state.TypedKeyMapCodec
 import io.ib67.mods.storyteller.util.TypedKey
 import io.ib67.mods.storyteller.util.TypedKeyMap
@@ -50,12 +51,12 @@ class PlayerStateCodecTest {
     }
 
     @Test
-    fun `player state codec round trips suspension and hides it from named values`() {
+    fun `player state codec round trips suspension and hides it from state values`() {
         val state = PlayerState().apply { markSuspended() }
         assertTrue(state.isSuspended)
         val decoded = codec.decodeInto(codec.encode(state), PlayerState())
         assertTrue(decoded.isSuspended)
-        assertFalse(decoded.namedValues().containsKey("dialogSuspended"))
+        assertFalse(StateView(decoded, null).containsKey("dialogSuspended"))
     }
 
     @Test
@@ -65,11 +66,11 @@ class PlayerStateCodecTest {
         }
         val decoded = codec.decodeInto(codec.encode(state), PlayerState())
         assertEquals("checksum-value", decoded.dialogScriptChecksum)
-        assertFalse(decoded.namedValues().containsKey("dialogScriptChecksum"))
+        assertFalse(StateView(decoded, null).containsKey("dialogScriptChecksum"))
     }
 
     @Test
-    fun `named values expose the top frame and hide the frame list`() {
+    fun `state values expose the top frame and hide the frame list`() {
         val frame = DialogFrame(
             scriptId = "codec-values",
             dialogId = "codec-values",
@@ -79,7 +80,7 @@ class PlayerStateCodecTest {
             nextActionTick = 100L,
         )
         val state = PlayerState().apply { pushFrame(frame) }
-        val values = state.namedValues()
+        val values = StateView(state, null)
         assertEquals("codec-values", values["currentScriptId"])
         assertEquals("codec-values", values["currentDialogId"])
         assertEquals(2, values["actionIndex"])
@@ -91,7 +92,7 @@ class PlayerStateCodecTest {
     }
 
     @Test
-    fun `named values omit action ticks between actions`() {
+    fun `state values omit action ticks between actions`() {
         val frame = DialogFrame(
             scriptId = "codec-gap",
             dialogId = "codec-gap",
@@ -101,7 +102,7 @@ class PlayerStateCodecTest {
             nextActionTick = 100L,
         )
         val state = PlayerState().apply { pushFrame(frame) }
-        assertFalse(state.namedValues().containsKey("actionTicks"))
+        assertFalse(StateView(state, null).containsKey("actionTicks"))
     }
 
     @Test

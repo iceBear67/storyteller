@@ -17,7 +17,7 @@
 
 `import` 不受支持，含 `import` 的文件会在加载时失败。
 
-模块顶层代码在加载时执行一次，用于发现导出；第一次运行模块里的函数时会再次执行一次。顶层代码不能读取 `state`、`globalState`、`param`、`ctx`，这些名字只在导出的函数里可用。顶层声明的变量由模块内的全部函数共享。
+模块顶层代码在加载时执行一次，用于发现导出；第一次运行模块里的函数时会再次执行一次。顶层代码不能读取 `player`、`global`、`view`、`param`、`ctx`，这些名字只在导出的函数里可用。顶层声明的变量由模块内的全部函数共享。
 
 ## 运行
 
@@ -36,27 +36,36 @@ execute store result score Steve quest.visits run st run quest:greet {visits:1}
 
 ## 运行时变量
 
-脚本函数有四个参数，直接按名字使用：
-
-| 名字 | 内容 |
-| --- | --- |
-| `state` | 执行玩家的状态。命令来源不是玩家时为 `null` |
-| `globalState` | 全局状态 |
-| `param` | 命令传入的参数，只读 |
-| `ctx` | 命令上下文 |
-
-`state` 与 `globalState` 都可以读写。`state` 读取玩家状态里没有的键时会继续在 `globalState` 里查找，玩家自己的同名键优先；写入仍然只进入玩家状态。两边都没有的键得到 `undefined`；写入 `undefined` 或 `null` 删除键。嵌套对象与数组可以原地修改，修改会写回状态，并在下一次保存时写入世界存档：
+脚本函数收到一个对象，用解构模式取出需要的成员，不需要的成员可以省略：
 
 ```js
-export function greet(state, globalState, param, ctx) {
-    state.visits = (state.visits ?? 0) + 1;
-    state.lastVisitor = { name: param.name, visits: state.visits };
-    globalState.totalVisits = (globalState.totalVisits ?? 0) + 1;
-    return state.visits;
+export function greet({ player, global, view, param, ctx }) {
+    // ...
 }
 ```
 
-玩家状态里的 `dialogStack`、`dialogScriptChecksum`、`dialogSuspended` 不能读取或写入。`currentScriptId`、`currentDialogId`、`actionIndex`、`actionTicks`、`sessionIntervalTicks`、`sessionNextActionTick` 只读。写入这些名称会让命令失败。
+| 名字 | 内容 |
+| --- | --- |
+| `player` | 执行玩家的状态，包含六个只读 frame 变量。命令来源不是玩家时为 `null` |
+| `global` | 全局状态 |
+| `view` | `player` 与 `global` 合并后的只读视图，玩家同名键优先 |
+| `param` | 命令传入的参数，只读 |
+| `ctx` | 命令上下文 |
+
+`player` 与 `global` 都可以读写。`player` 包含玩家自己的键与六个只读 frame 变量，不读取全局状态；玩家没有的键得到 `undefined`。`view` 读取玩家状态与全局状态的合并结果，玩家同名键优先；它同时提供六个只读 frame 变量，以及与条件表达式相同的只读 `global` 映射。`view` 读取当前状态，写入 `player` 或 `global` 后再次读取会得到新值。没有玩家来源时 `player` 为 `null`，`view` 只含全局状态与 `global` 映射。
+
+`player` 与 `global` 的嵌套对象和数组可以原地修改，修改会写回对应的状态，并在下一次保存时写入世界存档：
+
+```js
+export function greet({ player, global, view, param }) {
+    player.visits = (player.visits ?? 0) + 1;
+    player.lastVisitor = { name: param.name, visits: player.visits };
+    global.totalVisits = (global.totalVisits ?? 0) + 1;
+    return view.quest_done === true ? 1 : 0;
+}
+```
+
+`player` 里的 `dialogStack`、`dialogScriptChecksum`、`dialogSuspended` 不能读取或写入。六个 frame 变量 `currentScriptId`、`currentDialogId`、`actionIndex`、`actionTicks`、`sessionIntervalTicks`、`sessionNextActionTick` 只读。写入这些名称会让命令失败。`view` 的任意层级都拒绝写入。
 
 `param` 是只读的 NBT 视图，对象、数组、数值与字符串按 NBT 的类型转换。修改 `param` 会让命令失败。
 
@@ -80,6 +89,6 @@ export function greet(state, globalState, param, ctx) {
 
 脚本语法错误与模块顶层错误会让整次数据包重载失败，日志里带文件位置、行号与列号，旧脚本继续使用。导出值不可执行、使用默认导出、模块没有导出、同一命名空间函数名称重复同样会让重载失败。运行期错误会让命令失败并在日志里记录完整异常，服务器继续运行。
 
-所有脚本共用一个 JavaScript 全局对象。需要跨调用保留的数据写进 `state` 或 `globalState`；`globalThis` 上的内容会在脚本之间、玩家之间保留，不适合存放玩家数据。
+所有脚本共用一个 JavaScript 全局对象。需要跨调用保留的数据写进 `player` 或 `global`；`globalThis` 上的内容会在脚本之间、玩家之间保留，不适合存放玩家数据。
 
 脚本没有超时。`while (true) {}` 会阻塞服务器。

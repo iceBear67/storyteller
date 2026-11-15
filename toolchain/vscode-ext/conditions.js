@@ -518,10 +518,28 @@ function declarationLines(symbols) {
   const global = uniqueSymbols(symbols ? symbols.global : []).filter((symbol) =>
     isPropertyName(symbol.name),
   );
-  const declarations = player.map(
-    (symbol) =>
-      `let ${symbol.name} = /** @type {${symbol.type}} */ (${defaultValue(symbol.type)});`,
+  const frame = uniqueSymbols(symbols && Array.isArray(symbols.frame) ? symbols.frame : []).filter(
+    (symbol) => isVariableName(symbol.name),
   );
+  const frameNames = new Set(frame.map((symbol) => symbol.name));
+  const topLevel = new Map();
+  for (const symbol of global) {
+    if (isVariableName(symbol.name)) {
+      topLevel.set(symbol.name, symbol);
+    }
+  }
+  for (const symbol of player) {
+    topLevel.set(symbol.name, symbol);
+  }
+  for (const symbol of frame) {
+    topLevel.set(symbol.name, symbol);
+  }
+  const declarations = Array.from(topLevel.values()).map((symbol) => {
+    const optional = frameNames.has(symbol.name);
+    const type = optional ? `${symbol.type} | undefined` : symbol.type;
+    const value = optional ? "undefined" : defaultValue(symbol.type);
+    return `let ${symbol.name} = /** @type {${type}} */ (${value});`;
+  });
   const properties = global.map((symbol) => `${symbol.name}: ${symbol.type}`).join(", ");
   declarations.push(`let global = /** @type {{ ${properties} }} */ ({});`);
   return declarations;
@@ -572,12 +590,18 @@ function virtualUriFor(sourceUri) {
 }
 
 function normalizeSymbols(value) {
-  if (!value || !Array.isArray(value.player) || !Array.isArray(value.global)) {
+  if (
+    !value ||
+    !Array.isArray(value.player) ||
+    !Array.isArray(value.global) ||
+    !Array.isArray(value.frame)
+  ) {
     throw new Error("invalid state symbol response");
   }
   return {
     player: value.player.map(normalizeSymbol),
     global: value.global.map(normalizeSymbol),
+    frame: value.frame.map(normalizeSymbol),
   };
 }
 

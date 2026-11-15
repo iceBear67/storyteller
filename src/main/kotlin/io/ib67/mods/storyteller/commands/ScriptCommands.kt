@@ -18,6 +18,7 @@ import io.ib67.mods.storyteller.dialog.runner.ConditionEvaluationException
 import io.ib67.mods.storyteller.dialog.runner.ConditionEvaluator
 import io.ib67.mods.storyteller.dialog.session.DialogDirector
 import io.ib67.mods.storyteller.state.StateManager
+import io.ib67.mods.storyteller.state.StateView
 import io.ib67.mods.storyteller.util.TypedKey
 import io.ib67.mods.storyteller.util.TypedKeyMap
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
@@ -286,7 +287,7 @@ class ScriptCommands(
     private fun add(context: CommandContext<CommandSourceStack>, global: Boolean) {
         val (key, target) = stateTarget(context, global)
         val value = parseLiteral(StringArgumentType.getString(context, "value"))
-        val current = target[TypedKey.of<Any>(key)]
+        val current = stateReadView(context, global)[TypedKey.of<Any>(key)]
         val result = when (current) {
             null -> mutableListOf(value)
             is Number -> {
@@ -309,7 +310,7 @@ class ScriptCommands(
     private fun subtract(context: CommandContext<CommandSourceStack>, global: Boolean) {
         val (key, target) = stateTarget(context, global)
         val value = parseLiteral(StringArgumentType.getString(context, "value"))
-        val current = target[TypedKey.of<Any>(key)]
+        val current = stateReadView(context, global)[TypedKey.of<Any>(key)]
             ?: throw UNKNOWN_KEY_ERROR.create()
         val result = when (current) {
             is Number -> {
@@ -334,8 +335,8 @@ class ScriptCommands(
     }
 
     private fun size(context: CommandContext<CommandSourceStack>, global: Boolean): Int {
-        val (key, target) = stateTarget(context, global)
-        val value = target[TypedKey.of(key)]
+        val (key, _) = stateTarget(context, global)
+        val value = stateReadView(context, global)[TypedKey.of(key)]
             ?: throw UNKNOWN_KEY_ERROR.create()
         val list = value as? List<*> ?: throw LIST_TYPE_ERROR.create()
         val count = list.size
@@ -382,8 +383,8 @@ class ScriptCommands(
     }
 
     private fun get(context: CommandContext<CommandSourceStack>, global: Boolean): Int {
-        val (key, target) = stateTarget(context, global)
-        val value = target[TypedKey.of(key)]
+        val (key, _) = stateTarget(context, global)
+        val value = stateReadView(context, global)[TypedKey.of(key)]
             ?: throw UNKNOWN_KEY_ERROR.create()
         context.source.sendSuccess({ Component.literal(value.toString()) }, false)
         return Command.SINGLE_SUCCESS
@@ -403,10 +404,8 @@ class ScriptCommands(
     private fun check(context: CommandContext<CommandSourceStack>) {
         val player = context.source.playerOrException
         val expression = StringArgumentType.getString(context, "expr")
-        val variables = HashMap<String, Any>(stateManager.playerState(player).namedValues())
-        variables[KnownKeys.GLOBAL_SCOPE] = stateManager.globalState.namedValues()
         val passed = try {
-            conditionEvaluator.evaluate(variables, Condition("Boolean($expression)"))
+            conditionEvaluator.evaluate(stateManager.view(player), Condition("Boolean($expression)"))
         } catch (exception: ConditionEvaluationException) {
             LOGGER.error("Check expression failed for {}: {}", player.gameProfile.name, expression, exception)
             if (Storyteller.debugToggle.enabled) {
@@ -421,6 +420,15 @@ class ScriptCommands(
         if (!passed) {
             throw CheckFailedException("Check failed: $expression")
         }
+    }
+
+    private fun stateReadView(
+        context: CommandContext<CommandSourceStack>,
+        global: Boolean,
+    ): StateView = if (global) {
+        StateView(null, stateManager.globalState)
+    } else {
+        stateManager.view(context.source.playerOrException)
     }
 
     private fun stateTarget(

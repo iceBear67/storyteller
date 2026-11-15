@@ -57,13 +57,6 @@ class TypedKeyMapTest {
     }
 
     @Test
-    fun `named values expose stored values`() {
-        val map = TypedKeyMap()
-        map[countKey] = 3
-        assertEquals(mapOf("count" to 3), map.namedValues())
-    }
-
-    @Test
     fun `dirty flag follows modifications`() {
         val map = TypedKeyMap()
         assertFalse(map.dirty)
@@ -84,11 +77,11 @@ class TypedKeyMapTest {
     }
 
     @Test
-    fun `clear removes named values`() {
+    fun `clear removes stored values`() {
         val map = TypedKeyMap()
         map[countKey] = 3
         map.clear()
-        assertTrue(map.namedValues().isEmpty())
+        assertTrue(map.isEmpty())
     }
 
     @Test
@@ -119,7 +112,7 @@ class TypedKeyMapTest {
         val map = TypedKeyMap(storage)
         map[countKey] = 3
         assertEquals(3, storage["count"])
-        assertEquals("count", map.namedValues().keys.single())
+        assertEquals("count", map.keys.single())
         map.remove(countKey)
         assertTrue(storage.isEmpty())
     }

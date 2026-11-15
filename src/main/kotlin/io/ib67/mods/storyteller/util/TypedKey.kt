@@ -61,8 +61,6 @@ open class TypedKeyMap(
         dirty = true
     }
 
-    open fun namedValues(): Map<String, Any> = LinkedHashMap(underlyingMap)
-
     internal fun put(key: TypedKey<*>, value: Any) {
         underlyingMap[key.name] = value
         dirty = true

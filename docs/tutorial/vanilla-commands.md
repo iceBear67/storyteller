@@ -4,7 +4,7 @@ Storyteller 的玩家状态可以进入任意原版命令。模组向原版实�
 
 ## st_key：按键名筛选
 
-`st_key=<键名>` 匹配玩家状态里存在这个键的玩家：
+`st_key=<键名>` 匹配玩家状态或全局状态里存在这个键的玩家。玩家自己的同名键优先；全局状态里的键对所有玩家都存在：
 
 ```text
 tellraw @a[st_key=quest_accepted] {"text":"你有任务在身。"}
@@ -14,7 +14,7 @@ tellraw @a[st_key=quest_accepted] {"text":"你有任务在身。"}
 
 ## st_value：按值筛选
 
-`st_value=<值>` 匹配状态值转成文本后与给定字面量相等的玩家。它必须写在同一个选择器里 `st_key` 的后面，两边配合使用：
+`st_value=<值>` 匹配状态值转成文本后与给定字面量相等的玩家。它必须写在同一个选择器里 `st_key` 的后面，两边配合使用。玩家状态里没有这个键时读取全局状态：
 
 ```text
 give @a[st_key=chapter,st_value=2] diamond 1
@@ -24,7 +24,7 @@ give @a[st_key=chapter,st_value=2] diamond 1
 
 ## st_predicate：按表达式筛选
 
-`st_predicate=<表达式>` 对每个玩家求值条件表达式，结果为真才匹配。表达式里的变量与对话脚本的动作条件相同：玩家状态的键名直接作为变量，全局状态通过 `global` 对象访问：
+`st_predicate=<表达式>` 对每个玩家求值条件表达式，结果为真才匹配。表达式里的变量与对话脚本的动作条件相同：玩家状态的键名直接作为变量，玩家没有的键继续在全局状态里查找，全局状态也可以通过 `global` 对象访问：
 
 ```text
 execute if entity @a[st_predicate="quest_accepted == true"] run say 有人接了委托
@@ -57,10 +57,10 @@ Bob: 收下吧，村里人都感谢你。
 在 `data/village/scripts/greet.mjs` 写入：
 
 ```js
-export function greet(state, globalState, param, ctx) {
-    state.greeted = true;
-    globalState.lastVisitor = param.name ?? "unknown";
-    return state.greeted ? 1 : 0;
+export function greet({ player, global, param }) {
+    player.greeted = true;
+    global.lastVisitor = param.name ?? "unknown";
+    return player.greeted ? 1 : 0;
 }
 ```
 
@@ -71,4 +71,4 @@ export function greet(state, globalState, param, ctx) {
 execute store result score Steve quest.greeted run st run village:greet {name:"Steve"}
 ```
 
-脚本函数可以读写玩家状态与全局状态。`state`、`globalState`、`param`、`ctx` 四个变量的完整说明见[脚本函数](../reference/script-functions.md)。
+脚本函数可以读写玩家状态与全局状态。函数参数对象里的 `player`、`global`、`view`、`param`、`ctx` 的完整说明见[脚本函数](../reference/script-functions.md)。

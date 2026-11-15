@@ -1,6 +1,7 @@
 package io.ib67.mods.storyteller.script
 
 import io.ib67.mods.storyteller.state.PlayerState
+import io.ib67.mods.storyteller.state.StateView
 import io.ib67.mods.storyteller.util.TypedKeyMap
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.nbt.CompoundTag
@@ -9,6 +10,8 @@ import org.graalvm.polyglot.HostAccess
 import org.graalvm.polyglot.Source
 import org.graalvm.polyglot.Value
 import org.graalvm.polyglot.io.IOAccess
+import org.graalvm.polyglot.proxy.ProxyArray
+import org.graalvm.polyglot.proxy.ProxyObject
 
 class ScriptFunctionRunner : AutoCloseable {
 
@@ -24,25 +27,68 @@ class ScriptFunctionRunner : AutoCloseable {
 
     fun run(
         script: ScriptFunction,
-        state: PlayerState?,
+        playerState: PlayerState?,
         globalState: TypedKeyMap,
         param: CompoundTag,
         source: CommandSourceStack,
     ): Int {
         val function = functionFor(script)
-        val stateView = state?.let { ScriptStateView(it, PLAYER_STATE_READ_ONLY_KEYS) }
-        val globalView = ScriptStateView(globalState, emptySet())
+        val playerReadView = playerState?.let { StateView(it, null) }
+        val mergedView = StateView(playerState, globalState)
+        val playerView = playerReadView?.let {
+            ScriptStateView(
+                { it },
+                writeTarget = playerState,
+                readOnlyNames = PLAYER_STATE_READ_ONLY_KEYS,
+            )
+        }
+        val globalView = ScriptStateView({ globalState }, writeTarget = globalState)
+        val view = ScriptStateView({ mergedView })
         try {
             val result = function.execute(
-                stateView?.proxy(),
-                globalView.proxy(),
-                ScriptParamView(param).proxy(),
-                ScriptCommandContext(source, source.player, script.id, state?.currentFrame),
+                arguments(
+                    playerView?.proxy(),
+                    globalView.proxy(),
+                    view.proxy(),
+                    ScriptParamView(param).proxy(),
+                    ScriptCommandContext(source, source.player, script.id, playerState?.currentFrame),
+                ),
             )
             return toCommandResult(result)
         } finally {
-            stateView?.close()
+            playerView?.close()
             globalView.close()
+            view.close()
+        }
+    }
+
+    private fun arguments(
+        player: ProxyObject?,
+        global: ProxyObject,
+        view: ProxyObject,
+        param: ProxyObject,
+        ctx: ProxyObject,
+    ): ProxyObject = object : ProxyObject {
+
+        override fun getMember(key: String): Any? = when (key) {
+            "player" -> player
+            "global" -> global
+            "view" -> view
+            "param" -> param
+            "ctx" -> ctx
+            else -> null
+        }
+
+        override fun getMemberKeys(): Any = ProxyArray.fromArray(*ARGUMENT_NAMES.toTypedArray())
+
+        override fun hasMember(key: String): Boolean = key in ARGUMENT_NAMES
+
+        override fun putMember(key: String, value: Value) {
+            throw IllegalStateException("Script arguments are read-only")
+        }
+
+        override fun removeMember(key: String): Boolean {
+            throw IllegalStateException("Script arguments are read-only")
         }
     }
 
@@ -83,6 +129,8 @@ class ScriptFunctionRunner : AutoCloseable {
     )
 
     private companion object {
+
+        val ARGUMENT_NAMES = setOf("player", "global", "view", "param", "ctx")
 
         val hostAccess: HostAccess = HostAccess.newBuilder()
             .allowPublicAccess(true)

@@ -24,6 +24,7 @@ type stateSymbol struct {
 type stateSymbolsResult struct {
 	Player []stateSymbol `json:"player"`
 	Global []stateSymbol `json:"global"`
+	Frame  []stateSymbol `json:"frame"`
 }
 
 func (s *Server) executeCommand(_ *glsp.Context, params *protocol.ExecuteCommandParams) (any, error) {
@@ -109,7 +110,19 @@ func (s *Server) collectStateSymbols(uri string) (stateSymbolsResult, error) {
 	return stateSymbolsResult{
 		Player: mergeStateSymbols(player),
 		Global: mergeStateSymbols(global),
+		Frame:  frameSymbols(),
 	}, nil
+}
+
+func frameSymbols() []stateSymbol {
+	return []stateSymbol{
+		{Name: "currentScriptId", Type: "string"},
+		{Name: "currentDialogId", Type: "string"},
+		{Name: "actionIndex", Type: "number"},
+		{Name: "actionTicks", Type: "number"},
+		{Name: "sessionIntervalTicks", Type: "number"},
+		{Name: "sessionNextActionTick", Type: "number"},
+	}
 }
 
 func mergeStateSymbols(types map[string]map[string]struct{}) []stateSymbol {

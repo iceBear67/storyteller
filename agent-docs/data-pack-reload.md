@@ -157,9 +157,9 @@ val dialog = checkNotNull(dialogScripts.get(frame.scriptId)?.resolve(frame.dialo
 
 ### 状态值与条件变量
 
-`update`、`delete`、`get` 操作的是 `PlayerState` 与全局 `TypedKeyMap`，与脚本重载无关。这些键值在重载后保留。
+`set`、`del`、`get` 操作的是 `PlayerState` 与全局 `TypedKeyMap`，与脚本重载无关。这些键值在重载后保留。
 
-`PlayerState.namedValues()` 会把顶层 frame 的字段展开成条件变量：`currentScriptId`、`currentDialogId`、`actionIndex`、`actionTicks`（仅非空时）、`sessionIntervalTicks`、`sessionNextActionTick`。玩家状态没有的键会从全局状态读取，玩家自己的值优先。脚本校验和与 `dialogSuspended` 不会出现在条件变量里，也不能通过 `get`、`update`、`delete` 访问。frame 列表被清空后，前面这些变量从条件作用域里消失。
+`StateManager.view(player)` 会把顶层 frame 的字段展开成条件变量：`currentScriptId`、`currentDialogId`、`actionIndex`、`actionTicks`（仅非空时）、`sessionIntervalTicks`、`sessionNextActionTick`。玩家状态没有的键会从全局状态读取，玩家自己的值优先。脚本校验和与 `dialogSuspended` 不会出现在条件变量里，也不能通过 `set`、`del`、`get` 访问。frame 列表被清空后，前面这些变量从条件作用域里消失。
 
 ### 实体选择器字段
 

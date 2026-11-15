@@ -143,7 +143,7 @@ vim.lsp.enable("storyteller_dialog")
 
 JetBrains 编辑器可以通过 LSP4IJ 添加语言服务器，命令填写可执行文件的绝对路径，文件关联使用 `data/*/dialog/**/*.txt` 这样的通配模式。
 
-VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录的 `.vscode` 已经配置好启动方式，打开仓库根目录后按 F5，新窗口会打开 `testpack/`。扩展通过 `storyteller.stcPath` 设置或 `PATH` 查找 `stc`，文档格式化通过同一个可执行文件的 `stc fmt -` 完成。条件表达式的 JavaScript 诊断由 `editor.lintCondition` 或 VS Code 设置 `storyteller.editor.lintCondition` 控制，缺省开启。扩展按标准目录布局注册 `data/*/dialog/*.txt`；`pack.dataDirectory` 指向其他目录时，需要在编辑器里手动把这些文件关联到 `storyteller-dialog` 语言。条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务提供。扩展把条件放进带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文件，TypeScript 专属的断言与类型标注会作为语法错误报告；状态键来自 `storyteller.stateSymbols` 命令读取的项目里 `set`、`add`、`sub`、`del` 命令。
+VS Code 可以使用仓库里的 `toolchain/vscode-ext` 扩展；仓库根目录的 `.vscode` 已经配置好启动方式，打开仓库根目录后按 F5，新窗口会打开 `testpack/`。扩展通过 `storyteller.stcPath` 设置或 `PATH` 查找 `stc`，文档格式化通过同一个可执行文件的 `stc fmt -` 完成。条件表达式的 JavaScript 诊断由 `editor.lintCondition` 或 VS Code 设置 `storyteller.editor.lintCondition` 控制，缺省开启。扩展按标准目录布局注册 `data/*/dialog/*.txt`；`pack.dataDirectory` 指向其他目录时，需要在编辑器里手动把这些文件关联到 `storyteller-dialog` 语言。条件表达式内部的语法高亮由扩展贡献的 TextMate 语法包含内置 JavaScript 语法完成，补全、悬停与 JavaScript 诊断由 VS Code 内置的 TypeScript 语言服务提供。扩展把条件放进带 `// @ts-check` 与 JSDoc 类型声明的虚拟 JavaScript 文件，TypeScript 专属的断言与类型标注会作为语法错误报告；状态键来自 `storyteller.stateSymbols` 命令读取的项目里 `set`、`add`、`sub`、`del` 命令。该命令同时返回六个只读 frame 变量：`currentScriptId`、`currentDialogId`、`actionIndex`、`actionTicks`、`sessionIntervalTicks`、`sessionNextActionTick`。全局键既作为 `global` 对象的属性提供，也作为顶层标识符提供，玩家同名键优先。
 
 ## 高亮
 

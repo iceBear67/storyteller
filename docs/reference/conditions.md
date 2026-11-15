@@ -75,4 +75,4 @@ quest_accepted == null
 
 ## 编辑器支持
 
-VS Code 扩展把条件表达式交给内置的 TypeScript 语言服务处理：补全、悬停与诊断按 JavaScript 规则工作，状态键按 `set` 的用法推断类型并作为变量补全。详见[工具链](./toolchain.md)。
+VS Code 扩展把条件表达式交给内置的 TypeScript 语言服务处理：补全、悬停与诊断按 JavaScript 规则工作，状态键按 `set` 的用法推断类型并作为变量补全。全局键既作为 `global` 对象的属性提供，也作为顶层变量提供，玩家同名键优先。六个 frame 变量按 `string | undefined` 或 `number | undefined` 提供。详见[工具链](./toolchain.md)。

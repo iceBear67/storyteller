@@ -49,6 +49,9 @@ func TestStateSymbols(t *testing.T) {
 	if actual := symbolTypes(result.Global); actual != "gone:any,legacy:any,stage:number" {
 		t.Fatalf("unexpected global symbols %s", actual)
 	}
+	if actual := symbolTypes(result.Frame); actual != "currentScriptId:string,currentDialogId:string,actionIndex:number,actionTicks:number,sessionIntervalTicks:number,sessionNextActionTick:number" {
+		t.Fatalf("unexpected frame symbols %s", actual)
+	}
 }
 
 func TestStateSymbolsWithConfiguredDataDirectory(t *testing.T) {

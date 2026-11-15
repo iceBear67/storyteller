@@ -6,6 +6,7 @@ import com.mojang.brigadier.context.CommandContext
 import io.ib67.mods.storyteller.DebugToggleEvent
 import io.ib67.mods.storyteller.dialog.session.DialogDirector
 import io.ib67.mods.storyteller.state.StateManager
+import io.ib67.mods.storyteller.state.StateView
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.event.Event
 import net.minecraft.ChatFormatting
@@ -93,15 +94,15 @@ class StorytellerCommands(
 
     private fun dumpPlayer(context: CommandContext<CommandSourceStack>) {
         val player = context.source.playerOrException
-        val entries = stateManager.playerState(player).namedValues()
-            .mapValues { (_, value) -> value.toString() }
+        val entries = StateView(stateManager.playerState(player), null).entries
+            .associate { (key, value) -> key to value.toString() }
             .toSortedMap()
         context.source.sendSuccess({ formatStateDump(entries) }, false)
     }
 
     private fun dumpGlobal(context: CommandContext<CommandSourceStack>) {
-        val entries = stateManager.globalState.namedValues()
-            .mapValues { (_, value) -> value.toString() }
+        val entries = stateManager.globalState.entries
+            .associate { (key, value) -> key to value.toString() }
             .toSortedMap()
         context.source.sendSuccess({ formatStateDump(entries) }, false)
     }

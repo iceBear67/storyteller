@@ -68,15 +68,15 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 ## JavaScript 脚本函数
 
-`ScriptFunctionRegistry` 是服务端数据包重载监听器，注册 ID 为 `storyteller:script_functions`。它读取 `data/<命名空间>/scripts/` 下的 `.mjs` 文件，允许子目录。每个文件是一个 ES 模块，用 `export function` 导出函数；函数 ID 为 `<数据包命名空间>:<导出名>`，同一命名空间内重复的函数 ID 会让重载失败，不同命名空间可以同名。模块只能导出函数，默认导出、非函数导出与没有导出的模块都会让重载失败，`import` 不受支持。准备阶段用临时 GraalJS `Context` 求值模块并读取导出表，提交阶段替换 `@Volatile` 快照。导出函数的参数为 `state`、`globalState`、`param`、`ctx`。模块顶层代码在加载时求值一次，运行器在第一次调用模块函数时再次求值；顶层声明的变量由模块内全部函数共享。
+`ScriptFunctionRegistry` 是服务端数据包重载监听器，注册 ID 为 `storyteller:script_functions`。它读取 `data/<命名空间>/scripts/` 下的 `.mjs` 文件，允许子目录。每个文件是一个 ES 模块，用 `export function` 导出函数；函数 ID 为 `<数据包命名空间>:<导出名>`，同一命名空间内重复的函数 ID 会让重载失败，不同命名空间可以同名。模块只能导出函数，默认导出、非函数导出与没有导出的模块都会让重载失败，`import` 不受支持。准备阶段用临时 GraalJS `Context` 求值模块并读取导出表，提交阶段替换 `@Volatile` 快照。导出函数收到一个参数对象，用解构模式取出 `player`、`global`、`view`、`param`、`ctx`。模块顶层代码在加载时求值一次，运行器在第一次调用模块函数时再次求值；顶层声明的变量由模块内全部函数共享。
 
-`ScriptFunctionRunner` 持有一个 GraalJS `Context`，只允许在服务器线程使用，按模块 `Source` 缓存求值后的导出表，`Source` 实例变化时重新求值。`/st run <命名空间>:<函数名> [<参数>]` 在 `StorytellerCommands` 的 `st` 命令树下注册，参数是 NBT 复合标签。`state` 是执行玩家的 `PlayerState`，命令来源不是玩家时为 `null`；`globalState` 始终存在。两者都是自定义 `ProxyObject`，读取 `namedValues()`，写入 `TypedKeyMap`，嵌套容器使用写回代理。玩家状态拒绝写入内部键与 frame 派生变量。`param` 是只读的 NBT 视图。`ctx` 是只读 `ProxyObject`，包含 `source`、`player`、`server`、`scriptId`。脚本返回数字时作为命令结果，返回布尔值时转换为 `1` 或 `0`，不返回值时结果为 `1`。
+`ScriptFunctionRunner` 持有一个 GraalJS `Context`，只允许在服务器线程使用，按模块 `Source` 缓存求值后的导出表，`Source` 实例变化时重新求值。`/st run <命名空间>:<函数名> [<参数>]` 在 `StorytellerCommands` 的 `st` 命令树下注册，参数是 NBT 复合标签。`player` 是执行玩家的状态视图，命令来源不是玩家时为 `null`；`global` 是全局状态；`view` 是两者合并后的只读视图，玩家同名键优先，并包含 frame 派生变量与 `global` 映射。`player` 与 `global` 可写，嵌套容器使用写回代理；`player` 拒绝写入内部键与 frame 派生变量；`view` 的任意层级拒绝写入。`param` 是只读的 NBT 视图。`ctx` 是只读 `ProxyObject`，包含 `source`、`player`、`server`、`scriptId`。脚本返回数字时作为命令结果，返回布尔值时转换为 `1` 或 `0`，不返回值时结果为 `1`。
 
-所有脚本共用一个 JavaScript 全局对象，跨调用的进度写进 `state` 与 `globalState`。脚本没有超时，无限循环会阻塞服务器线程。
+所有脚本共用一个 JavaScript 全局对象，跨调用的进度写进 `player` 与 `global`。脚本没有超时，无限循环会阻塞服务器线程。
 
 ## 状态与存档
 
-`TypedKeyMap` 通过委托底层 Map 实现 `Map<String, Any>` 的读取接口，并提供按名称读写类型化值的方法；底层存储由构造参数传入 `MutableMap`，默认使用 `LinkedHashMap`。需要监听变更时，把 `EventPublishingMap` 包装在普通 `HashMap` 外作为底层存储传入；它通过构造函数接收一个 Fabric `Event<MapChangeListener<K, V>>`，在写入、删除、清空完成后调用该事件发布 `MapChangeEvent`。`TypedKey` 是类型化的键，类型转换由构造参数传入的闭包完成，默认闭包把底层 Map 里的 `Any` 强制转换为目标类型；`TypedKey.ofLong` 提供一个把任意 `Number` 转成 `Long` 的键。`dirty`、`markClean()` 与 `markDirty()` 留在 `TypedKeyMap` 上，供存档判断使用。`PlayerState` 继承 `TypedKeyMap`，用 `KnownKeys.DIALOG_STACK` 保存 `DialogFrame` 列表，用 `KnownKeys.DIALOG_SCRIPT_CHECKSUM` 保存玩家使用的脚本校验和，用 `KnownKeys.DIALOG_SUSPENDED` 保存挂起标记，并通过 `currentFrame` 暴露顶层 frame。新增会话字段时修改 `DialogFrame` 与 `DialogFrameCodec`；其他玩家状态字段仍先在 `KnownKeys` 注册，再在 `PlayerState` 上添加属性。`DialogScript.resolve` 按对话 ID 解析出默认对话或子对话。
+`TypedKeyMap` 通过委托底层 Map 实现 `Map<String, Any>` 的读取接口，并提供按名称读写类型化值的方法；底层存储由构造参数传入 `MutableMap`，默认使用 `LinkedHashMap`。需要监听变更时，把 `EventPublishingMap` 包装在普通 `HashMap` 外作为底层存储传入；它通过构造函数接收一个 Fabric `Event<MapChangeListener<K, V>>`，在写入、删除、清空完成后调用该事件发布 `MapChangeEvent`。`TypedKey` 是类型化的键，类型转换由构造参数传入的闭包完成，默认闭包把底层 Map 里的 `Any` 强制转换为目标类型；`TypedKey.ofLong` 提供一个把任意 `Number` 转成 `Long` 的键。`dirty`、`markClean()` 与 `markDirty()` 留在 `TypedKeyMap` 上，供存档判断使用。`PlayerState` 继承 `TypedKeyMap`，用 `KnownKeys.DIALOG_STACK` 保存 `DialogFrame` 列表，用 `KnownKeys.DIALOG_SCRIPT_CHECKSUM` 保存玩家使用的脚本校验和，用 `KnownKeys.DIALOG_SUSPENDED` 保存挂起标记，并通过 `currentFrame` 暴露顶层 frame。新增会话字段时修改 `DialogFrame` 与 `DialogFrameCodec`；其他玩家状态字段仍先在 `KnownKeys` 注册，再在 `PlayerState` 上添加属性。`DialogScript.resolve` 按对话 ID 解析出默认对话或子对话。`StateView` 以 `PlayerState` 与全局状态为数据源，提供实时只读的合并读取；`get` 与 `containsKey` 直接处理 frame 派生变量、内部键过滤与 `global` 映射，`entries` 惰性枚举键名。
 
 `StateManager` 持有全部玩家状态与全局状态。服务器启动时加载全局状态，玩家状态在玩家加入时加载；服务器保存、服务器停止与玩家断开时写入 NBT：
 
@@ -105,7 +105,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 `DialogDirector` 压入 frame 时从全局状态的 `dialogIntervalTicks` 键读取动作间隔，键不存在时使用 1 游戏刻。该键由 `InternalStateListeners.kt` 中的 guard 监听写入，`StateManager` 在初始化时安装：小数取整、负数按 0 处理、非数值删除该键，服务器启动加载存档时同样生效。间隔写入顶层 frame，当前对话的后续动作一直使用这个值；不同对话压入时读取各自当时的全局值，因此可以有不同速度。
 
-条件由 `ScriptConditionEvaluator` 使用 GraalJS 求值。变量来自玩家状态的 `namedValues()`，另外附加名为 `global` 的全局状态映射。表达式必须返回布尔值，其他结果会抛出异常。编译后的表达式按源码缓存。
+条件由 `ScriptConditionEvaluator` 使用 GraalJS 求值。变量来自 `StateManager.view(player)` 的合并结果，包含玩家状态、全局状态、frame 派生变量与名为 `global` 的全局状态映射。表达式必须返回布尔值，其他结果会抛出异常。编译后的表达式按源码缓存。
 
 `StateSelectorOptions` 在 `Storyteller` 初始化时向原版实体选择器注册三个字段：`st_key` 匹配玩家状态里存在的键，`st_value` 按状态值的 `toString()` 结果比较字面量，`st_predicate` 使用 `ScriptConditionEvaluator` 求值条件表达式。`st_value` 必须写在同一个选择器里的 `st_key` 之后；`st_key` 拒绝内部状态键。三个字段只匹配玩家，非玩家实体一律不匹配。
 
@@ -113,7 +113,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 `DialogScriptRegistry` 用内容校验和标识脚本版本。`DialogScriptChecksum` 将解析后的脚本表规范化为字节流并计算 SHA-256。`apply` 构建包含脚本、点击 token 与校验和的不可变快照，替换快照后触发 `DialogScriptReloadEvent(previous, current)`。`StateManager` 订阅该事件，前后校验和不同时清空在线玩家的 frame 并写入新校验和；离线玩家在加入时处理，校验和一致时保留 frame。
 
-`DialogFrame` 不保存版本字段。`DialogDirector.currentFrame` 只返回顶层 frame，不做版本比较与对话存在性检查；版本由加入与重载两个入口保证。校验和不会进入 `PlayerState.namedValues()`，也不能通过 `set`、`get`、`del`、`add`、`sub`、`size` 访问。
+`DialogFrame` 不保存版本字段。`DialogDirector.currentFrame` 只返回顶层 frame，不做版本比较与对话存在性检查；版本由加入与重载两个入口保证。校验和不会进入 `StateManager.view(player)`，也不能通过 `set`、`get`、`del`、`add`、`sub`、`size` 访问。
 
 ## 触发实体
 

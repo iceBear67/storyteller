@@ -10,7 +10,6 @@ import io.ib67.mods.storyteller.dialog.DialogueAction
 import io.ib67.mods.storyteller.dialog.DividerAction
 import io.ib67.mods.storyteller.dialog.TextSegment
 import io.ib67.mods.storyteller.dialog.WaitAction
-import io.ib67.mods.storyteller.KnownKeys
 import io.ib67.mods.storyteller.LOGGER
 import io.ib67.mods.storyteller.Storyteller
 import io.ib67.mods.storyteller.dialog.runner.CommandExecutor
@@ -143,12 +142,6 @@ class DialogSessionRunner(
         return action.timeoutTicks != null && ticksSinceAction + 1 >= action.timeoutTicks
     }
 
-    private fun passes(player: ServerPlayer, condition: Condition?): Boolean {
-        if (condition == null) {
-            return true
-        }
-        val variables = HashMap<String, Any>(stateManager.playerState(player).namedValues())
-        variables[KnownKeys.GLOBAL_SCOPE] = stateManager.globalState.namedValues()
-        return conditionEvaluator.evaluate(variables, condition)
-    }
+    private fun passes(player: ServerPlayer, condition: Condition?): Boolean =
+        condition == null || conditionEvaluator.evaluate(stateManager.view(player), condition)
 }

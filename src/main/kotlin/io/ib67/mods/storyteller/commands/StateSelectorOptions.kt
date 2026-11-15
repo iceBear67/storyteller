@@ -1,7 +1,6 @@
 package io.ib67.mods.storyteller.commands
 
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
-import io.ib67.mods.storyteller.KnownKeys
 import io.ib67.mods.storyteller.LOGGER
 import io.ib67.mods.storyteller.Storyteller
 import io.ib67.mods.storyteller.dialog.Condition
@@ -47,7 +46,7 @@ class StateSelectorOptions(
             val key = TypedKey.of<Any>(keyName)
             pendingKeys[parser] = keyName
             parser.addPredicate { entity ->
-                entity is ServerPlayer && stateManager.playerState(entity).contains(key)
+                entity is ServerPlayer && stateManager.view(entity).contains(key)
             }
         }
     }
@@ -63,7 +62,7 @@ class StateSelectorOptions(
             val key = TypedKey.of<Any>(keyName)
             parser.addPredicate { entity ->
                 entity is ServerPlayer &&
-                    stateManager.playerState(entity)[key]?.toString() == expected
+                    stateManager.view(entity)[key]?.toString() == expected
             }
         }
     }
@@ -81,10 +80,8 @@ class StateSelectorOptions(
                 if (entity !is ServerPlayer) {
                     false
                 } else {
-                    val variables = HashMap<String, Any>(stateManager.playerState(entity).namedValues())
-                    variables[KnownKeys.GLOBAL_SCOPE] = stateManager.globalState.namedValues()
                     try {
-                        conditionEvaluator.evaluate(variables, Condition(expression))
+                        conditionEvaluator.evaluate(stateManager.view(entity), Condition(expression))
                     } catch (exception: ConditionEvaluationException) {
                         LOGGER.error(
                             "Selector predicate failed for {}: {}",

@@ -23,8 +23,9 @@ internal val PLAYER_STATE_READ_ONLY_KEYS: Set<String> = setOf(
 )
 
 internal class ScriptStateView(
-    private val map: TypedKeyMap,
-    private val readOnlyNames: Set<String>,
+    private val values: () -> Map<String, Any>,
+    private val writeTarget: TypedKeyMap? = null,
+    private val readOnlyNames: Set<String> = emptySet(),
 ) : AutoCloseable {
 
     private val proxies = IdentityHashMap<Any, Any>()
@@ -34,33 +35,35 @@ internal class ScriptStateView(
 
         override fun getMember(key: String): Any? {
             checkActive()
-            return map.namedValues()[key]?.let { toGuest(it, 0) }
+            return values()[key]?.let { toGuest(it, 0) }
         }
 
         override fun getMemberKeys(): Any {
             checkActive()
-            return ProxyArray.fromArray(*map.namedValues().keys.toTypedArray())
+            return ProxyArray.fromArray(*values().keys.toTypedArray())
         }
 
         override fun hasMember(key: String): Boolean {
             checkActive()
-            return key in map.namedValues()
+            return values().containsKey(key)
         }
 
         override fun putMember(key: String, value: Value) {
             checkActive()
+            val target = requireWriteTarget()
             checkWritable(key)
             if (value.isNull) {
-                map.remove(TypedKey.of<Any>(key))
+                target.remove(TypedKey.of<Any>(key))
             } else {
-                map[TypedKey.of<Any>(key)] = toStateValue(value, 0)
+                target[TypedKey.of(key)] = toStateValue(value, 0)
             }
         }
 
         override fun removeMember(key: String): Boolean {
             checkActive()
+            val target = requireWriteTarget()
             checkWritable(key)
-            return map.remove(TypedKey.of<Any>(key)) != null
+            return target.remove(TypedKey.of(key)) != null
         }
     }
 
@@ -77,8 +80,11 @@ internal class ScriptStateView(
         check(key !in readOnlyNames) { "Cannot write read-only state key: $key" }
     }
 
+    private fun requireWriteTarget(): TypedKeyMap =
+        checkNotNull(writeTarget) { "State view is read-only" }
+
     private fun markDirty() {
-        map.markDirty()
+        requireWriteTarget().markDirty()
     }
 
     private fun toGuest(value: Any, depth: Int): Any {
@@ -91,7 +97,7 @@ internal class ScriptStateView(
                     return cached
                 }
                 @Suppress("UNCHECKED_CAST")
-                val container = value as MutableMap<String, Any>
+                val container = value as Map<String, Any>
                 val proxy = NestedMapProxy(container, depth + 1)
                 proxies[value] = proxy
                 proxy
@@ -102,7 +108,7 @@ internal class ScriptStateView(
                     return cached
                 }
                 @Suppress("UNCHECKED_CAST")
-                val container = value as MutableList<Any>
+                val container = value as List<Any>
                 val proxy = NestedListProxy(container, depth + 1)
                 proxies[value] = proxy
                 proxy
@@ -154,7 +160,7 @@ internal class ScriptStateView(
     }
 
     private inner class NestedMapProxy(
-        private val container: MutableMap<String, Any>,
+        private val container: Map<String, Any>,
         private val depth: Int,
     ) : ProxyObject {
 
@@ -175,26 +181,31 @@ internal class ScriptStateView(
 
         override fun putMember(key: String, value: Value) {
             checkActive()
+            requireWriteTarget()
             if (value.isNull) {
                 removeMember(key)
             } else {
-                container[key] = toStateValue(value, depth)
+                mutableContainer()[key] = toStateValue(value, depth)
                 markDirty()
             }
         }
 
         override fun removeMember(key: String): Boolean {
             checkActive()
-            val removed = container.remove(key) != null
+            requireWriteTarget()
+            val removed = mutableContainer().remove(key) != null
             if (removed) {
                 markDirty()
             }
             return removed
         }
+
+        @Suppress("UNCHECKED_CAST")
+        private fun mutableContainer(): MutableMap<String, Any> = container as MutableMap<String, Any>
     }
 
     private inner class NestedListProxy(
-        private val container: MutableList<Any>,
+        private val container: List<Any>,
         private val depth: Int,
     ) : ProxyArray {
 
@@ -205,24 +216,27 @@ internal class ScriptStateView(
 
         override fun set(index: Long, value: Value) {
             checkActive()
+            requireWriteTarget()
             check(!value.isNull) { "State lists cannot contain null" }
             val converted = toStateValue(value, depth)
+            val mutable = mutableContainer()
             val position = index.toInt()
-            if (position == container.size) {
-                container.add(converted)
+            if (position == mutable.size) {
+                mutable.add(converted)
             } else {
-                container[position] = converted
+                mutable[position] = converted
             }
             markDirty()
         }
 
         override fun remove(index: Long): Boolean {
             checkActive()
+            requireWriteTarget()
             val position = index.toInt()
             if (position < 0 || position >= container.size) {
                 return false
             }
-            container.removeAt(position)
+            mutableContainer().removeAt(position)
             markDirty()
             return true
         }
@@ -231,5 +245,8 @@ internal class ScriptStateView(
             checkActive()
             return container.size.toLong()
         }
+
+        @Suppress("UNCHECKED_CAST")
+        private fun mutableContainer(): MutableList<Any> = container as MutableList<Any>
     }
 }

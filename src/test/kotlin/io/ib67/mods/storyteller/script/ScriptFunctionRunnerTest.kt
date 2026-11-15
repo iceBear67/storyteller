@@ -85,8 +85,8 @@ class ScriptFunctionRunnerTest {
     }
 
     @Test
-    fun `state reads and writes the player state`() {
-        install("increment" to "state.count = (state.count ?? 0) + 1;")
+    fun `player reads and writes the player state`() {
+        install("increment" to "player.count = (player.count ?? 0) + 1;")
         val state = PlayerState().apply { this[TypedKey.of("count")] = 1 }
         run("increment", state = state)
         assertEquals(2, state[TypedKey.of<Int>("count")])
@@ -94,21 +94,23 @@ class ScriptFunctionRunnerTest {
     }
 
     @Test
-    fun `state reads fall back to the global state`() {
+    fun `view reads the merged state`() {
         install(
-            "read" to "return state.shared === 42 ? 1 : 0;",
-            "override" to "return state.shared === 7 ? 1 : 0;",
+            "read" to "return view.shared === 42 ? 1 : 0;",
+            "override" to "return view.shared === 7 ? 1 : 0;",
+            "isolated" to "return player.shared === undefined ? 1 : 0;",
         )
         val global = TypedKeyMap().apply { this[TypedKey.of<Any>("shared")] = 42 }
-        val state = PlayerState(global)
+        val state = PlayerState()
         assertEquals(1, run("read", state = state, global = global))
+        assertEquals(1, run("isolated", state = state, global = global))
         state[TypedKey.of<Any>("shared")] = 7
         assertEquals(1, run("override", state = state, global = global))
     }
 
     @Test
-    fun `state writes the global state`() {
-        install("global" to "globalState.flag = true;")
+    fun `global writes the global state`() {
+        install("global" to "global.flag = true;")
         val global = TypedKeyMap()
         run("global", global = global)
         assertEquals(true, global[TypedKey.of<Boolean>("flag")])
@@ -119,11 +121,11 @@ class ScriptFunctionRunnerTest {
     fun `nested containers are written back`() {
         install(
             "nested" to """
-                state.obj = {a: 1};
-                state.obj.a = 2;
-                state.list = [1];
-                state.list.push(2);
-                return state.obj === state.obj ? 1 : 0;
+                player.obj = {a: 1};
+                player.obj.a = 2;
+                player.list = [1];
+                player.list.push(2);
+                return player.obj === player.obj ? 1 : 0;
             """.trimIndent(),
         )
         val state = PlayerState()
@@ -137,8 +139,37 @@ class ScriptFunctionRunnerTest {
     }
 
     @Test
+    fun `view is read only`() {
+        install(
+            "top" to "view.flag = 1;",
+            "nested-map" to "view.obj.a = 2;",
+            "nested-list" to "view.list[0] = 2;",
+            "push" to "view.list.push(2);",
+        )
+        val state = PlayerState().apply {
+            this[TypedKey.of<Any>("obj")] = linkedMapOf<String, Any>("a" to 1)
+            this[TypedKey.of<Any>("list")] = mutableListOf<Any>(1)
+        }
+        assertThrows(PolyglotException::class.java) { run("top", state = state) }
+        assertThrows(PolyglotException::class.java) { run("nested-map", state = state) }
+        assertThrows(PolyglotException::class.java) { run("nested-list", state = state) }
+        assertThrows(PolyglotException::class.java) { run("push", state = state) }
+    }
+
+    @Test
+    fun `view exposes the read only global scope`() {
+        install(
+            "read" to "return view.global.shared === 42 ? 1 : 0;",
+            "write" to "view.global.shared = 1;",
+        )
+        val global = TypedKeyMap().apply { this[TypedKey.of<Any>("shared")] = 42 }
+        assertEquals(1, run("read", global = global))
+        assertThrows(PolyglotException::class.java) { run("write", global = global) }
+    }
+
+    @Test
     fun `undefined deletes a state key`() {
-        install("remove" to "state.count = undefined;")
+        install("remove" to "player.count = undefined;")
         val state = PlayerState().apply { this[TypedKey.of("count")] = 1 }
         run("remove", state = state)
         assertFalse(state.contains(TypedKey.of<Any>("count")))
@@ -147,8 +178,8 @@ class ScriptFunctionRunnerTest {
     @Test
     fun `internal and derived keys are read only`() {
         install(
-            "suspended" to "state.dialogSuspended = true;",
-            "derived" to "state.actionIndex = 3;",
+            "suspended" to "player.dialogSuspended = true;",
+            "derived" to "player.actionIndex = 3;",
         )
         assertThrows(PolyglotException::class.java) { run("suspended", state = PlayerState()) }
         assertThrows(PolyglotException::class.java) { run("derived", state = PlayerState()) }
@@ -156,7 +187,7 @@ class ScriptFunctionRunnerTest {
 
     @Test
     fun `derived frame values are readable`() {
-        install("frame" to "return state.currentScriptId === 'frame-script' ? 1 : 0;")
+        install("frame" to "return player.currentScriptId === 'frame-script' ? 1 : 0;")
         val state = PlayerState().apply {
             pushFrame(
                 DialogFrame(
@@ -230,9 +261,10 @@ class ScriptFunctionRunnerTest {
     }
 
     @Test
-    fun `state is null without a player`() {
-        install("state" to "return state === null ? 1 : 0;")
-        assertEquals(1, run("state", state = null))
+    fun `player is null without a player state`() {
+        install("state" to "return player === null && view.shared === 42 ? 1 : 0;")
+        val global = TypedKeyMap().apply { this[TypedKey.of<Any>("shared")] = 42 }
+        assertEquals(1, run("state", state = null, global = global))
     }
 
     @Test
@@ -299,8 +331,8 @@ class ScriptFunctionRunnerTest {
     @Test
     fun `state views expire after the run`() {
         install(
-            "save" to "globalThis.savedState = state;",
-            "read" to "return globalThis.savedState.count;",
+            "save" to "globalThis.savedView = view;",
+            "read" to "return globalThis.savedView.count;",
         )
         val state = PlayerState().apply { this[TypedKey.of("count")] = 1 }
         run("save", state = state)
@@ -332,7 +364,7 @@ class ScriptFunctionRunnerTest {
             val module = buildString {
                 for ((index, script) in scripts.withIndex()) {
                     functionIds[script.first] = "test:f$index"
-                    append("export function f$index(state, globalState, param, ctx) {\n")
+                    append("export function f$index({ player, global, view, param, ctx }) {\n")
                     append(script.second)
                     append("\n}\n")
                 }

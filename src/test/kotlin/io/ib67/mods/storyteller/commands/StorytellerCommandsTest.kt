@@ -188,7 +188,7 @@ class StorytellerCommandsTest {
                 Files.createDirectories(file.parent)
                 Files.writeString(
                     file,
-                    "export function $functionName(state, globalState, param, ctx) {\n$code\n}",
+                    "export function $functionName({ player, global, view, param, ctx }) {\n$code\n}",
                     StandardCharsets.UTF_8,
                 )
             }
