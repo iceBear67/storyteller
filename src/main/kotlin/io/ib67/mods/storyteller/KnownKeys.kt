@@ -59,4 +59,30 @@ object KnownKeys {
      * 条件变量：值为全局状态映射的变量名。
      */
     const val GLOBAL_SCOPE: String = "global"
+
+    /**
+     * 三个内部状态键的名称集合，不暴露给脚本与条件表达式。
+     */
+    val INTERNAL_KEY_NAMES: Set<String> = setOf(
+        DIALOG_STACK.name,
+        DIALOG_SCRIPT_CHECKSUM.name,
+        DIALOG_SUSPENDED.name,
+    )
+
+    /**
+     * 顶层 frame 派生变量的名称集合。
+     */
+    val FRAME_VARIABLE_NAMES: Set<String> = setOf(
+        CURRENT_SCRIPT_ID,
+        CURRENT_DIALOG_ID,
+        ACTION_INDEX,
+        ACTION_TICKS,
+        SESSION_INTERVAL_TICKS,
+        SESSION_NEXT_ACTION_TICK,
+    )
+
+    /**
+     * 玩家视图拒绝写入的键名集合，包含内部键与 frame 派生变量。
+     */
+    val PLAYER_READ_ONLY_KEY_NAMES: Set<String> = INTERNAL_KEY_NAMES + FRAME_VARIABLE_NAMES
 }

@@ -1,5 +1,6 @@
 package io.ib67.mods.storyteller.script
 
+import io.ib67.mods.storyteller.KnownKeys
 import io.ib67.mods.storyteller.state.PlayerState
 import io.ib67.mods.storyteller.state.StateView
 import io.ib67.mods.storyteller.util.TypedKeyMap
@@ -37,13 +38,13 @@ class ScriptFunctionRunner : AutoCloseable {
         val mergedView = StateView(playerState, globalState)
         val playerView = playerReadView?.let {
             ScriptStateView(
-                { it },
+                it,
                 writeTarget = playerState,
-                readOnlyNames = PLAYER_STATE_READ_ONLY_KEYS,
+                readOnlyNames = KnownKeys.PLAYER_READ_ONLY_KEY_NAMES,
             )
         }
-        val globalView = ScriptStateView({ globalState }, writeTarget = globalState)
-        val view = ScriptStateView({ mergedView })
+        val globalView = ScriptStateView(globalState, writeTarget = globalState)
+        val view = ScriptStateView(mergedView)
         try {
             val result = function.execute(
                 arguments(

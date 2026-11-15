@@ -1,6 +1,5 @@
 package io.ib67.mods.storyteller.script
 
-import io.ib67.mods.storyteller.KnownKeys
 import io.ib67.mods.storyteller.util.TypedKey
 import io.ib67.mods.storyteller.util.TypedKeyMap
 import java.util.IdentityHashMap
@@ -10,20 +9,8 @@ import org.graalvm.polyglot.proxy.ProxyObject
 
 internal const val SCRIPT_MAX_DEPTH = 64
 
-internal val PLAYER_STATE_READ_ONLY_KEYS: Set<String> = setOf(
-    KnownKeys.DIALOG_STACK.name,
-    KnownKeys.DIALOG_SCRIPT_CHECKSUM.name,
-    KnownKeys.DIALOG_SUSPENDED.name,
-    KnownKeys.CURRENT_SCRIPT_ID,
-    KnownKeys.CURRENT_DIALOG_ID,
-    KnownKeys.ACTION_INDEX,
-    KnownKeys.ACTION_TICKS,
-    KnownKeys.SESSION_INTERVAL_TICKS,
-    KnownKeys.SESSION_NEXT_ACTION_TICK,
-)
-
 internal class ScriptStateView(
-    private val values: () -> Map<String, Any>,
+    private val source: Map<String, Any>,
     private val writeTarget: TypedKeyMap? = null,
     private val readOnlyNames: Set<String> = emptySet(),
 ) : AutoCloseable {
@@ -35,17 +22,17 @@ internal class ScriptStateView(
 
         override fun getMember(key: String): Any? {
             checkActive()
-            return values()[key]?.let { toGuest(it, 0) }
+            return source[key]?.let { toGuest(it, 0) }
         }
 
         override fun getMemberKeys(): Any {
             checkActive()
-            return ProxyArray.fromArray(*values().keys.toTypedArray())
+            return ProxyArray.fromArray(*source.keys.toTypedArray())
         }
 
         override fun hasMember(key: String): Boolean {
             checkActive()
-            return values().containsKey(key)
+            return source.containsKey(key)
         }
 
         override fun putMember(key: String, value: Value) {

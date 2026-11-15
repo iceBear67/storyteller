@@ -233,7 +233,7 @@ class ScriptCommands(
         }
         val prefix = builder.remaining
         for (name in state.keys.sorted()) {
-            if (name !in RESERVED_KEY_NAMES && name.startsWith(prefix)) {
+            if (name !in KnownKeys.INTERNAL_KEY_NAMES && name.startsWith(prefix)) {
                 builder.suggest(name)
             }
         }
@@ -436,7 +436,7 @@ class ScriptCommands(
         global: Boolean,
     ): Pair<String, TypedKeyMap> {
         val key = StringArgumentType.getString(context, "key")
-        if (key in RESERVED_KEY_NAMES) {
+        if (key in KnownKeys.INTERNAL_KEY_NAMES) {
             throw RESERVED_KEY_ERROR.create()
         }
         val target = if (global) {
@@ -499,12 +499,6 @@ class ScriptCommands(
         const val FRAME_INTERVAL_TICKS = "intervalTicks"
 
         val FRAME_KEY_NAMES = setOf(FRAME_INTERVAL_TICKS)
-
-        val RESERVED_KEY_NAMES = setOf(
-            KnownKeys.DIALOG_STACK.name,
-            KnownKeys.DIALOG_SCRIPT_CHECKSUM.name,
-            KnownKeys.DIALOG_SUSPENDED.name,
-        )
 
         val WHITESPACE = Regex("\\s+")
 

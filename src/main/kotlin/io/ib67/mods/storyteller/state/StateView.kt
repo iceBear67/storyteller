@@ -25,7 +25,7 @@ class StateView(
         if (key == KnownKeys.GLOBAL_SCOPE) {
             globalState?.let { return it }
         }
-        if (key in INTERNAL_NAMES) {
+        if (key in KnownKeys.INTERNAL_KEY_NAMES) {
             return null
         }
         frameValue(key)?.let { return it }
@@ -36,7 +36,7 @@ class StateView(
         if (key == KnownKeys.GLOBAL_SCOPE && globalState != null) {
             return true
         }
-        if (key in INTERNAL_NAMES) {
+        if (key in KnownKeys.INTERNAL_KEY_NAMES) {
             return false
         }
         if (frameValue(key) != null) {
@@ -54,17 +54,17 @@ class StateView(
     private fun keyNames(): Set<String> {
         val names = LinkedHashSet<String>()
         globalState?.keys?.forEach { name ->
-            if (name !in INTERNAL_NAMES && name != KnownKeys.GLOBAL_SCOPE) {
+            if (name !in KnownKeys.INTERNAL_KEY_NAMES && name != KnownKeys.GLOBAL_SCOPE) {
                 names.add(name)
             }
         }
         playerState?.keys?.forEach { name ->
-            if (name !in INTERNAL_NAMES && name != KnownKeys.GLOBAL_SCOPE) {
+            if (name !in KnownKeys.INTERNAL_KEY_NAMES && name != KnownKeys.GLOBAL_SCOPE) {
                 names.add(name)
             }
         }
         if (playerState?.currentFrame != null) {
-            for (name in FRAME_NAMES) {
+            for (name in KnownKeys.FRAME_VARIABLE_NAMES) {
                 if (frameValue(name) != null) {
                     names.add(name)
                 }
@@ -87,23 +87,5 @@ class StateView(
             KnownKeys.SESSION_NEXT_ACTION_TICK -> frame.nextActionTick
             else -> null
         }
-    }
-
-    private companion object {
-
-        val INTERNAL_NAMES = setOf(
-            KnownKeys.DIALOG_STACK.name,
-            KnownKeys.DIALOG_SCRIPT_CHECKSUM.name,
-            KnownKeys.DIALOG_SUSPENDED.name,
-        )
-
-        val FRAME_NAMES = setOf(
-            KnownKeys.CURRENT_SCRIPT_ID,
-            KnownKeys.CURRENT_DIALOG_ID,
-            KnownKeys.ACTION_INDEX,
-            KnownKeys.ACTION_TICKS,
-            KnownKeys.SESSION_INTERVAL_TICKS,
-            KnownKeys.SESSION_NEXT_ACTION_TICK,
-        )
     }
 }

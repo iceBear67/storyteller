@@ -1,6 +1,7 @@
 package io.ib67.mods.storyteller.commands
 
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
+import io.ib67.mods.storyteller.KnownKeys
 import io.ib67.mods.storyteller.LOGGER
 import io.ib67.mods.storyteller.Storyteller
 import io.ib67.mods.storyteller.dialog.Condition
@@ -40,7 +41,7 @@ class StateSelectorOptions(
             if (keyName.isEmpty()) {
                 throw EMPTY_KEY_ERROR.createWithContext(parser.reader)
             }
-            if (keyName in ScriptCommands.RESERVED_KEY_NAMES) {
+            if (keyName in KnownKeys.INTERNAL_KEY_NAMES) {
                 throw ScriptCommands.RESERVED_KEY_ERROR.createWithContext(parser.reader)
             }
             val key = TypedKey.of<Any>(keyName)
