@@ -34,6 +34,13 @@ var scriptCommands = map[string]struct{}{
 	"wait":   {},
 }
 
+var stCommands = map[string]struct{}{
+	"expect": {},
+	"check":  {},
+	"goto":   {},
+	"return": {},
+}
+
 var stateCommands = map[string]struct{}{
 	"set":  {},
 	"get":  {},
@@ -164,6 +171,10 @@ func (s *Script) checkCommand(line int, command Command, context commandContext)
 		s.checkStateCommand(line, command, context)
 		return
 	}
+	if keyword == "st" {
+		s.checkStCommand(line, command, context)
+		return
+	}
 	if _, ok := scriptCommands[keyword]; !ok {
 		return
 	}
@@ -171,6 +182,22 @@ func (s *Script) checkCommand(line int, command Command, context commandContext)
 		return
 	}
 	s.checkFlowCommand(line, command, keyword, 1)
+}
+
+func (s *Script) checkStCommand(line int, command Command, context commandContext) {
+	if context == contextInlineCommand {
+		return
+	}
+	raw := s.Lines[line].Text
+	words := wordSpans(raw, command.Span)
+	if len(words) < 2 {
+		return
+	}
+	subcommand := spanText(raw, words[1])
+	if _, ok := stCommands[subcommand]; !ok {
+		return
+	}
+	s.checkFlowCommand(line, command, subcommand, 2)
 }
 
 func (s *Script) checkStateCommand(line int, command Command, context commandContext) {
@@ -198,11 +225,6 @@ func (s *Script) checkFlowCommand(line int, command Command, keyword string, sta
 	words := wordSpans(raw, command.Span)
 	switch keyword {
 	case "expect":
-		if len(words) <= start {
-			s.addDiagnostic(line, command.Span, SeverityError,
-				"expect requires at least one dialog reference")
-			return
-		}
 		for _, word := range words[start:] {
 			s.checkDialogRef(line, word)
 		}

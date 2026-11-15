@@ -5,6 +5,7 @@ import com.mojang.brigadier.context.ContextChain
 import com.mojang.brigadier.exceptions.CommandSyntaxException
 import io.ib67.mods.storyteller.LOGGER
 import io.ib67.mods.storyteller.commands.CheckFailedException
+import io.ib67.mods.storyteller.dialog.DialogParser
 import net.minecraft.commands.CommandResultCallback
 import net.minecraft.commands.CommandSource
 import net.minecraft.commands.CommandSourceStack
@@ -19,9 +20,12 @@ import net.minecraft.server.permissions.LevelBasedPermissionSet
 class CommandExecutor {
 
     fun run(player: ServerPlayer, selector: String, command: String): Boolean =
-        run(player, selector, listOf(command))
+        run(player, selector, DialogParser.splitCommands(command).filter { it.isNotEmpty() })
 
     fun run(player: ServerPlayer, selector: String, commands: List<String>): Boolean {
+        if (commands.isEmpty()) {
+            return true
+        }
         val parsed = try {
             EntityArgument.entities().parse(StringReader(selector))
         } catch (exception: CommandSyntaxException) {

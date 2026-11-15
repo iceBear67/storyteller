@@ -64,6 +64,10 @@ func TestParseErrors(t *testing.T) {
 		{"empty speaker", ": hello", "Speaker is empty"},
 		{"wait in click command", "Alice: hello [wait 20]", "wait cannot be used in a click command"},
 		{"flow command in inline command", "hello $expect a b$", "Flow command cannot be used in an inline command: expect a b"},
+		{"st check in inline command", "hello $st check x$", "Flow command cannot be used in an inline command: st check x"},
+		{"st goto in inline command", "hello $st goto a$", "Flow command cannot be used in an inline command: st goto a"},
+		{"st expect in inline command", "hello $st expect a$", "Flow command cannot be used in an inline command: st expect a"},
+		{"st return in inline command", "hello $st return$", "Flow command cannot be used in an inline command: st return"},
 		{"state set in inline command", "hello $state set key 1$", "Flow command cannot be used in an inline command: state set key 1"},
 		{"bare add in inline command", "hello $add key 1$", "Flow command cannot be used in an inline command: add key 1"},
 		{"negative wait", "[wait -1]", "Invalid wait timeout: -1"},
@@ -353,13 +357,18 @@ func TestDialogReferences(t *testing.T) {
 		message string
 	}{
 		{"--- target\n[goto target]", ""},
+		{"--- target\n[st goto target]", ""},
 		{"--- target\n[goto missing]", "Unknown dialog: missing"},
+		{"--- target\n[st goto missing]", "Unknown dialog: missing"},
 		{"--- target\n[goto other:missing]", ""},
 		{"--- target\n[goto :target]", ""},
 		{"--- target\n[expect target missing]", "Unknown dialog: missing"},
+		{"--- target\n[st expect target missing]", "Unknown dialog: missing"},
 		{"--- target\n[goto]", "goto requires a dialog reference"},
+		{"--- target\n[st goto]", "goto requires a dialog reference"},
 		{"--- target\n[goto target extra]", "goto accepts exactly one dialog reference"},
-		{"[expect]", "expect requires at least one dialog reference"},
+		{"[expect]", ""},
+		{"[st expect]", ""},
 		{"[goto empty:]", "Dialog reference has an empty dialog name: empty:"},
 	}
 	for _, test := range tests {
@@ -473,7 +482,7 @@ func TestStateKeysSkipReservedKeys(t *testing.T) {
 }
 
 func TestFrameKeysAreNotStateKeys(t *testing.T) {
-	script := Analyze("[set frame intervalTicks 5; get frame intervalTicks; set ordinary 1]", "start")
+	script := Analyze("[set frame intervalTicks 5; get frame intervalTicks; set ordinary 1; st set ignored 2]", "start")
 	if len(script.StateKeys) != 1 || script.StateKeys[0].Name != "ordinary" {
 		t.Fatalf("unexpected state keys %+v", script.StateKeys)
 	}
@@ -519,7 +528,9 @@ func TestFlowCommandArguments(t *testing.T) {
 		{"[state get frame unknown]", "Unknown frame key: unknown"},
 		{"[state get frame intervalTicks extra]", "get accepts exactly one key"},
 		{"[check]", "check requires an expression"},
+		{"[st check]", "check requires an expression"},
 		{"[return foo]", `return only accepts "all"`},
+		{"[st return foo]", `return only accepts "all"`},
 		{"[return all extra]", `return only accepts "all"`},
 	}
 	for _, test := range tests {
@@ -546,8 +557,11 @@ func TestFlowCommandArguments(t *testing.T) {
 		"[state set frame intervalTicks 5]",
 		"[state get frame intervalTicks]",
 		"[check flag == false]",
+		"[st check flag == false]",
 		"[return]",
+		"[st return]",
 		"[return all]",
+		"[st return all]",
 		"[set key-name +1]",
 	} {
 		requireNoDiagnostics(t, analyze(source))

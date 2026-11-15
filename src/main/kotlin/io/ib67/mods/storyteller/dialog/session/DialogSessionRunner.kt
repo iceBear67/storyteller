@@ -10,9 +10,9 @@ import io.ib67.mods.storyteller.dialog.DialogueAction
 import io.ib67.mods.storyteller.dialog.DividerAction
 import io.ib67.mods.storyteller.dialog.TextSegment
 import io.ib67.mods.storyteller.dialog.WaitAction
-import io.ib67.mods.storyteller.DebugToggleEvent
 import io.ib67.mods.storyteller.KnownKeys
 import io.ib67.mods.storyteller.LOGGER
+import io.ib67.mods.storyteller.Storyteller
 import io.ib67.mods.storyteller.dialog.runner.CommandExecutor
 import io.ib67.mods.storyteller.dialog.runner.ConditionEvaluationException
 import io.ib67.mods.storyteller.dialog.runner.ConditionEvaluator
@@ -27,7 +27,6 @@ import net.minecraft.server.level.ServerPlayer
 class DialogSessionRunner(
     private val conditionEvaluator: ConditionEvaluator,
     private val commandExecutor: CommandExecutor,
-    private val debugToggle: DebugToggleEvent,
     private val stateManager: StateManager,
     private val director: DialogDirector,
     private val dialogScripts: DialogScriptRegistry,
@@ -100,7 +99,7 @@ class DialogSessionRunner(
             stateManager.playerState(player).markSuspended()
             val reason = "${frame.scriptId}/${frame.dialogId} action ${frame.actionIndex}: ${exception.message}"
             LOGGER.error("Condition evaluation failed for {} at {}", player.gameProfile.name, reason, exception)
-            if (debugToggle.enabled) {
+            if (Storyteller.debugToggle.enabled) {
                 val message = Component.literal("[Storyteller] Condition evaluation failed: $reason")
                     .withStyle(ChatFormatting.RED)
                 for (online in server.playerList.players) {

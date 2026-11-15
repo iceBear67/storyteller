@@ -17,7 +17,6 @@ fun renderDialogue(
     context: ActionTickContext,
     actionRenderer: ActionRenderer,
     debugActionRenderer: ActionRenderer,
-    debugToggle: DebugToggleEvent,
     commandExecutor: CommandExecutor,
 ) {
     if (context.ticksSinceAction != 0) {
@@ -25,7 +24,7 @@ fun renderDialogue(
     }
     val action = context.action
     val player = context.player
-    val renderer = if (debugToggle.enabled) debugActionRenderer else actionRenderer
+    val renderer = if (Storyteller.debugToggle.enabled) debugActionRenderer else actionRenderer
     val component = renderer.render(action) { commands -> commandExecutor.capture(player, commands) }
         ?: return
     val recipients = commandExecutor.findAudience(player, action.audienceSelector.selector)

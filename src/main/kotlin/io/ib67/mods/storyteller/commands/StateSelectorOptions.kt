@@ -2,13 +2,17 @@ package io.ib67.mods.storyteller.commands
 
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import io.ib67.mods.storyteller.KnownKeys
+import io.ib67.mods.storyteller.LOGGER
+import io.ib67.mods.storyteller.Storyteller
 import io.ib67.mods.storyteller.dialog.Condition
+import io.ib67.mods.storyteller.dialog.runner.ConditionEvaluationException
 import io.ib67.mods.storyteller.dialog.runner.ConditionEvaluator
 import io.ib67.mods.storyteller.state.StateManager
 import io.ib67.mods.storyteller.util.TypedKey
 import java.util.Collections
 import java.util.WeakHashMap
 import net.fabricmc.fabric.api.command.v2.EntitySelectorOptionRegistry
+import net.minecraft.ChatFormatting
 import net.minecraft.commands.arguments.selector.EntitySelectorParser
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
@@ -79,7 +83,25 @@ class StateSelectorOptions(
                 } else {
                     val variables = HashMap<String, Any>(stateManager.playerState(entity).namedValues())
                     variables[KnownKeys.GLOBAL_SCOPE] = stateManager.globalState.namedValues()
-                    conditionEvaluator.evaluate(variables, Condition(expression))
+                    try {
+                        conditionEvaluator.evaluate(variables, Condition(expression))
+                    } catch (exception: ConditionEvaluationException) {
+                        LOGGER.error(
+                            "Selector predicate failed for {}: {}",
+                            entity.gameProfile.name,
+                            expression,
+                            exception,
+                        )
+                        if (Storyteller.debugToggle.enabled) {
+                            val message = Component.literal(
+                                "[Storyteller] Selector predicate failed: $expression (${exception.message})",
+                            ).withStyle(ChatFormatting.RED)
+                            for (online in entity.level().server.playerList.players) {
+                                online.sendSystemMessage(message)
+                            }
+                        }
+                        false
+                    }
                 }
             }
         }

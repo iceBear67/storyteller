@@ -144,7 +144,7 @@ private val STATE_INLINE_FORBIDDEN = setOf("set", "del", "add", "sub")
  * 完整形式。
  *
  * ```
- * 脚本命令 ::= "expect" 引用 { 引用 }
+ * 脚本命令 ::= "expect" { 引用 }
  *            | "check" 表达式
  *            | "set" [ "global" ] 键名 值
  *            | "get" [ "global" ] 键名
@@ -500,32 +500,7 @@ class DialogParser(
     }
 
     private fun parseCommands(lineNumber: Int, source: String): List<String> {
-        val commands = mutableListOf<String>()
-        val current = StringBuilder()
-        var index = 0
-        while (index < source.length) {
-            when (val char = source[index]) {
-                ESCAPE_CHAR -> {
-                    if (index + 1 < source.length && source[index + 1] == COMMAND_SEPARATOR) {
-                        current.append(COMMAND_SEPARATOR)
-                        index += 2
-                    } else {
-                        current.append(char)
-                        index++
-                    }
-                }
-                COMMAND_SEPARATOR -> {
-                    commands += current.toString().trim()
-                    current.clear()
-                    index++
-                }
-                else -> {
-                    current.append(char)
-                    index++
-                }
-            }
-        }
-        commands += current.toString().trim()
+        val commands = splitCommands(source)
         if (commands.any { it.isEmpty() }) {
             throw DialogParseException(lineNumber, "Command is empty")
         }
@@ -593,6 +568,39 @@ class DialogParser(
             }
         }
         return null
+    }
+
+    companion object {
+
+        fun splitCommands(source: String): List<String> {
+            val commands = mutableListOf<String>()
+            val current = StringBuilder()
+            var index = 0
+            while (index < source.length) {
+                when (val char = source[index]) {
+                    ESCAPE_CHAR -> {
+                        if (index + 1 < source.length && source[index + 1] == COMMAND_SEPARATOR) {
+                            current.append(COMMAND_SEPARATOR)
+                            index += 2
+                        } else {
+                            current.append(char)
+                            index++
+                        }
+                    }
+                    COMMAND_SEPARATOR -> {
+                        commands += current.toString().trim()
+                        current.clear()
+                        index++
+                    }
+                    else -> {
+                        current.append(char)
+                        index++
+                    }
+                }
+            }
+            commands += current.toString().trim()
+            return commands
+        }
     }
 }
 

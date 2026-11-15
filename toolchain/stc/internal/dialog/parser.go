@@ -634,6 +634,16 @@ func (s *Script) rejectFlowCommands(index int, commands []Command) {
 			}
 			continue
 		}
+		if keyword == "st" {
+			if len(words) > 1 {
+				subcommand := spanText(raw, words[1])
+				if _, ok := stCommands[subcommand]; ok {
+					s.addDiagnostic(index, command.Span, SeverityError,
+						"Flow command cannot be used in an inline command: "+spanText(raw, command.Span))
+				}
+			}
+			continue
+		}
 		if _, ok := flowKeywords[keyword]; !ok {
 			continue
 		}

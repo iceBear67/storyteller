@@ -116,6 +116,19 @@ func highlightCommand(raw string, command Command) []Token {
 	if firstWord == "state" {
 		return highlightStateCommand(raw, command)
 	}
+	if firstWord == "st" {
+		words := wordSpans(raw, command.Span)
+		if len(words) >= 2 {
+			subcommand := spanText(raw, words[1])
+			if _, ok := stCommands[subcommand]; ok {
+				tokens := []Token{
+					{Span: command.FirstWord, Type: TokenKeyword},
+					{Span: words[1], Type: TokenKeyword},
+				}
+				return append(tokens, highlightFlowArguments(raw, command, subcommand, 2)...)
+			}
+		}
+	}
 	if _, ok := scriptCommands[firstWord]; ok {
 		tokens := []Token{{Span: command.FirstWord, Type: TokenKeyword}}
 		return append(tokens, highlightFlowArguments(raw, command, firstWord, 1)...)

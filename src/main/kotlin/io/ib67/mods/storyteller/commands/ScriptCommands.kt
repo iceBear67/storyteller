@@ -7,9 +7,9 @@ import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import com.mojang.brigadier.suggestion.Suggestions
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
-import io.ib67.mods.storyteller.DebugToggleEvent
 import io.ib67.mods.storyteller.KnownKeys
 import io.ib67.mods.storyteller.LOGGER
+import io.ib67.mods.storyteller.Storyteller
 import io.ib67.mods.storyteller.dialog.CommandTokenRegistry
 import io.ib67.mods.storyteller.dialog.Condition
 import io.ib67.mods.storyteller.dialog.DialogRef
@@ -33,7 +33,6 @@ class ScriptCommands(
     private val director: DialogDirector,
     private val dialogScripts: DialogScriptRegistry,
     private val conditionEvaluator: ConditionEvaluator,
-    private val debugToggle: DebugToggleEvent,
     commandRegistration: Event<CommandRegistrationCallback>,
 ) {
 
@@ -47,10 +46,14 @@ class ScriptCommands(
                 .then(
                     Commands.literal("expect")
                         .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .executes { context ->
+                            expect(context)
+                            Command.SINGLE_SUCCESS
+                        }
                         .then(
                             Commands.argument("refs", StringArgumentType.greedyString())
                                 .executes { context ->
-                                    expect(context)
+                                    expect(context, StringArgumentType.getString(context, "refs"))
                                     Command.SINGLE_SUCCESS
                                 },
                         ),
@@ -236,16 +239,13 @@ class ScriptCommands(
         return builder.buildFuture()
     }
 
-    private fun expect(context: CommandContext<CommandSourceStack>) {
+    private fun expect(context: CommandContext<CommandSourceStack>, rawRefs: String = "") {
         val player = context.source.playerOrException
-        val refs = StringArgumentType.getString(context, "refs")
-            .split(WHITESPACE)
-            .filter { it.isNotEmpty() }
-        if (refs.isEmpty()) {
-            throw EXPECT_EMPTY_ERROR.create()
-        }
         val defaultScriptId = director.currentFrame(player)?.scriptId
             ?: throw NO_DIALOG_ERROR.create()
+        val refs = rawRefs
+            .split(WHITESPACE)
+            .filter { it.isNotEmpty() }
         val resolved = refs.map { ref ->
             val dialogRef = try {
                 parseDialogRef(ref, defaultScriptId)
@@ -409,7 +409,7 @@ class ScriptCommands(
             conditionEvaluator.evaluate(variables, Condition("Boolean($expression)"))
         } catch (exception: ConditionEvaluationException) {
             LOGGER.error("Check expression failed for {}: {}", player.gameProfile.name, expression, exception)
-            if (debugToggle.enabled) {
+            if (Storyteller.debugToggle.enabled) {
                 val message = Component.literal("[Storyteller] Check expression failed: $expression (${exception.message})")
                     .withStyle(ChatFormatting.RED)
                 for (online in context.source.server.playerList.players) {
@@ -515,8 +515,6 @@ class ScriptCommands(
         val NEGATIVE_INTERVAL_ERROR = SimpleCommandExceptionType(
             Component.literal("Dialog interval cannot be negative"),
         )
-
-        val EXPECT_EMPTY_ERROR = SimpleCommandExceptionType(Component.literal("expect requires at least one dialog"))
 
         val INVALID_REF_ERROR = SimpleCommandExceptionType(Component.literal("Invalid dialog reference"))
 

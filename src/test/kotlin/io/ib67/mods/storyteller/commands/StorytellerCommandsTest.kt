@@ -118,8 +118,19 @@ class StorytellerCommandsTest {
         assertFalse("sub" in nodes("state sub key value"))
         assertFalse("del" in nodes("state del key"))
         assertFalse("goto" in nodes("st goto script:dialog"))
+        assertFalse("expect" in nodes("st expect"))
         assertFalse("debug" in nodes("st debug"))
         assertFalse("run" in nodes("st run foo"))
+    }
+
+    @Test
+    fun `st expect parses without arguments`() {
+        val dispatcher = dispatcher(DebugToggleEvent())
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        val parse = dispatcher.parse("st expect", source)
+        assertFalse(parse.reader.canRead())
+        assertTrue(parse.exceptions.isEmpty())
+        assertTrue(parse.context.nodes.last().node.command != null)
     }
 
     @Test
@@ -204,7 +215,7 @@ class StorytellerCommandsTest {
         val director = DialogDirector(state, dialogScripts) { 20L }
         StorytellerCommands(debugToggle, state, director, registration)
         ScriptRunCommand(scriptFunctions, scriptRunner, state, registration)
-        ScriptCommands(state, director, dialogScripts, ScriptConditionEvaluator(), debugToggle, registration)
+        ScriptCommands(state, director, dialogScripts, ScriptConditionEvaluator(), registration)
         ActionCommands(CommandExecutor(), state, registration)
         val dispatcher = CommandDispatcher<CommandSourceStack>()
         registration.invoker().register(

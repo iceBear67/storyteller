@@ -14,7 +14,6 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.storage.LevelResource
 
 class WorldAnnouncementBroadcaster(
-    private val debugToggle: DebugToggleEvent,
     serverTick: Event<ServerTickEvents.EndTick>,
 ) {
 
@@ -27,7 +26,7 @@ class WorldAnnouncementBroadcaster(
     }
 
     private fun onServerTick(server: MinecraftServer) {
-        if (!debugToggle.enabled) {
+        if (!Storyteller.debugToggle.enabled) {
             ticksUntilAnnouncement = 0
             return
         }

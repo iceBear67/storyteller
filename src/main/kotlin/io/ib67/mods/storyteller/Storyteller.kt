@@ -77,7 +77,6 @@ class Storyteller : ModInitializer {
     private val actionTickEvent = ActionTickEvent()
     private val actionRenderer: ActionRenderer = NpcDialogueTextRenderer(npcRegistry)
     private val debugActionRenderer = DebugActionRenderer(actionRenderer)
-    private val debugToggle = DebugToggleEvent()
     private val conditionEvaluator = ScriptConditionEvaluator()
     private val director = DialogDirector(stateManager, dialogScripts) {
         when (val value = stateManager.globalState[KnownKeys.DIALOG_INTERVAL_TICKS]) {
@@ -91,13 +90,12 @@ class Storyteller : ModInitializer {
         CommandTokenRegistry.bind(dialogScripts.reloadEvent)
         StateSelectorOptions(stateManager, conditionEvaluator)
         actionTickEvent.register {
-            renderDialogue(it, actionRenderer, debugActionRenderer, debugToggle, commandExecutor)
+            renderDialogue(it, actionRenderer, debugActionRenderer, commandExecutor)
         }
         actionTickEvent.register(::playCharacterSpeech)
         DialogSessionRunner(
             conditionEvaluator,
             commandExecutor,
-            debugToggle,
             stateManager,
             director,
             dialogScripts,
@@ -122,11 +120,10 @@ class Storyteller : ModInitializer {
             director,
             dialogScripts,
             conditionEvaluator,
-            debugToggle,
             CommandRegistrationCallback.EVENT,
         )
         ActionCommands(commandExecutor, stateManager, CommandRegistrationCallback.EVENT)
-        WorldAnnouncementBroadcaster(debugToggle, ServerTickEvents.END_SERVER_TICK)
+        WorldAnnouncementBroadcaster(ServerTickEvents.END_SERVER_TICK)
     }
 
     private fun registerTriggerEntities() {
@@ -185,5 +182,9 @@ class Storyteller : ModInitializer {
         loader.registerReloadListener(dialogScriptsId, dialogScripts)
         loader.registerReloadListener(ScriptFunctionRegistry.ID, scriptFunctions)
         loader.addListenerOrdering(StorytellerSettingsRegistry.ID, dialogScriptsId)
+    }
+
+    companion object {
+        val debugToggle = DebugToggleEvent()
     }
 }
