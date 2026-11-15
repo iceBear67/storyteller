@@ -182,3 +182,24 @@ func TestRenameRejectsUnknownDialog(t *testing.T) {
 	openDocument(t, handler, sourceURI, source)
 	sendRenameError(t, handler, sourceURI, 0, 13, "renamed")
 }
+
+func TestRenameSkipsNamespaceWithoutDialogDirectory(t *testing.T) {
+	sourcePath, sourceURI := renameWorkspace(t, "[goto done]\n--- done\nAlice: hi\n")
+	tagsDir := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(sourcePath))), "minecraft", "tags")
+	if err := os.MkdirAll(tagsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := New()
+	handler := s.Handler()
+	send(t, handler, "initialize", `{"capabilities":{}}`)
+	openDocument(t, handler, sourceURI, "[goto done]\n--- done\nAlice: hi\n")
+
+	raw := sendRename(t, handler, sourceURI, 0, 7, "finished")
+	edit, ok := raw.(*protocol.WorkspaceEdit)
+	if !ok {
+		t.Fatalf("unexpected rename result %T", raw)
+	}
+	edits := edit.Changes[protocol.DocumentUri(sourceURI)]
+	requireEdit(t, edits, 0, 6, 10, "finished")
+	requireEdit(t, edits, 1, 4, 8, "finished")
+}

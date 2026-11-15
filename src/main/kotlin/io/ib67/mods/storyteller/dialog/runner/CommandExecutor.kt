@@ -1,14 +1,17 @@
 package io.ib67.mods.storyteller.dialog.runner
 
 import com.mojang.brigadier.StringReader
+import com.mojang.brigadier.context.ContextChain
 import com.mojang.brigadier.exceptions.CommandSyntaxException
 import io.ib67.mods.storyteller.LOGGER
 import io.ib67.mods.storyteller.commands.CheckFailedException
+import net.minecraft.commands.CommandResultCallback
 import net.minecraft.commands.CommandSource
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.commands.arguments.EntityArgument
 import net.minecraft.commands.arguments.selector.EntitySelector
+import net.minecraft.commands.execution.ExecutionContext
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.server.permissions.LevelBasedPermissionSet
@@ -100,7 +103,7 @@ class CommandExecutor {
 
     private fun scriptSource(player: ServerPlayer): CommandSourceStack =
         player.createCommandSourceStack()
-            .withMaximumPermission(LevelBasedPermissionSet.GAMEMASTER)
+            .withPermission(LevelBasedPermissionSet.GAMEMASTER)
 
     private fun handle(exception: CommandSyntaxException, player: ServerPlayer) {
         player.sendSystemMessage(Component.literal(exception.message ?: "Invalid command"))
@@ -116,7 +119,22 @@ class CommandExecutor {
             in STATE_COMMAND_NAMES -> "state $trimmed"
             else -> prefixTrimmed
         }
-        dispatcher.execute(dispatcher.parse(normalized, source))
+        val parseResults = dispatcher.parse(normalized, source)
+        Commands.validateParseResults(parseResults)
+        val commandChain = ContextChain.tryFlatten(parseResults.context.build(normalized))
+            .orElseThrow {
+                CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand()
+                    .createWithContext(parseResults.reader)
+            }
+        Commands.executeCommandInContext(source) { executionContext ->
+            ExecutionContext.queueInitialCommandExecution(
+                executionContext,
+                normalized,
+                commandChain,
+                source,
+                CommandResultCallback.EMPTY,
+            )
+        }
     }
 }
 
@@ -134,7 +152,7 @@ private class CapturingCommandSource : CommandSource {
 
     override fun acceptsSuccess(): Boolean = true
 
-    override fun acceptsFailure(): Boolean = false
+    override fun acceptsFailure(): Boolean = true
 
     override fun shouldInformAdmins(): Boolean = false
 

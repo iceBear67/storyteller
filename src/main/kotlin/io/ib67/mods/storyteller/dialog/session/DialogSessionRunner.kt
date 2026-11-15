@@ -61,12 +61,6 @@ class DialogSessionRunner(
                 continue
             }
             val action = dialog.actions[frame.actionIndex]
-            if (frame.actionTicks == null) {
-                val token = ((action as? DialogueAction)?.clickCommand as? CommandInvocation.Tokenized)?.token
-                if (token != null) {
-                    director.recordPoppedCommand(player, frame, token)
-                }
-            }
             val completed = tickAction(server, player, frame, action, frame.actionTicks ?: 0)
             if (state.isSuspended) {
                 continue
@@ -86,8 +80,14 @@ class DialogSessionRunner(
             if (action is DividerAction) {
                 throw IllegalArgumentException("Divider cannot be executed as an action: ${action.name}")
             }
-            if (ticksSinceAction == 0 && !passes(player, action.condition)) {
-                return true
+            if (ticksSinceAction == 0) {
+                if (!passes(player, action.condition)) {
+                    return true
+                }
+                val token = ((action as? DialogueAction)?.clickCommand as? CommandInvocation.Tokenized)?.token
+                if (token != null) {
+                    director.recordPoppedCommand(player, frame, token)
+                }
             }
             actionTickEvent.fire(ActionTickContext(player, frame, action, ticksSinceAction))
             return when (action) {

@@ -97,6 +97,16 @@ func (s *Server) rename(_ *glsp.Context, params *protocol.RenameParams) (*protoc
 			continue
 		}
 		dialogDir := filepath.Join(dataDir, namespace.Name(), "dialog")
+		info, err := os.Stat(dialogDir)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, err
+		}
+		if !info.IsDir() {
+			continue
+		}
 		if err := filepath.WalkDir(dialogDir, func(path string, entry fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr

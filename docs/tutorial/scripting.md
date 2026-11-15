@@ -116,7 +116,7 @@ Bob: 细节都在这里。
 
 ### return
 
-`return` 弹出当前对话，回到下层对话；`return all` 清空全部对话。同一条命令序列里写在 `return` 之后的命令不会执行。要执行原版的 `return` 命令，写成 `minecraft:return` 或放在 `execute ... run` 之后。
+`return` 弹出当前对话，回到下层对话；`return all` 清空全部对话。同一条命令序列里写在 `return` 之后的命令不会执行。要执行原版的 `return` 命令，放在 `execute ... run` 之后。
 
 ### 命令动作
 

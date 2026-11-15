@@ -9,13 +9,17 @@ import net.minecraft.network.syncher.EntityDataSerializers
 import net.minecraft.network.syncher.SynchedEntityData
 import net.minecraft.resources.Identifier
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.InteractionResult
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.Mob
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.material.PushReaction
 import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
+import net.minecraft.world.phys.Vec3
 
 class Character(
     type: EntityType<Character>,
@@ -67,6 +71,9 @@ class Character(
 
     override fun isIgnoringBlockTriggers(): Boolean = true
 
+    override fun interact(player: Player, hand: InteractionHand, location: Vec3): InteractionResult =
+        InteractionResult.SUCCESS
+
     override fun defineSynchedData(builder: SynchedEntityData.Builder) {
         super.defineSynchedData(builder)
         builder.define(DATA_MODEL, "")
@@ -75,6 +82,10 @@ class Character(
 
     override fun readAdditionalSaveData(input: ValueInput) {
         super.readAdditionalSaveData(input)
+        isNoAi = true
+        isNoGravity = true
+        setPersistenceRequired()
+        noPhysics = true
         val rawId = input.getStringOr("npc", "")
         npcId = if (rawId.isEmpty()) null else Identifier.parse(rawId)
         refreshSpec()

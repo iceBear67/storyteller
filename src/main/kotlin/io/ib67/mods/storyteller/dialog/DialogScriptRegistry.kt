@@ -10,10 +10,8 @@ import net.minecraft.server.packs.resources.SimplePreparableReloadListener
 import net.minecraft.util.profiling.ProfilerFiller
 
 class DialogScriptRegistry(
-    settingsSource: () -> StorytellerSettings = { StorytellerSettings.DEFAULT },
+    private val settingsSource: (ResourceManager) -> StorytellerSettings = { StorytellerSettings.DEFAULT },
 ) : SimplePreparableReloadListener<Map<String, DialogScript>>() {
-
-    private val parser = DialogParser { settingsSource().defaultAudienceSelector }
 
     private data class Snapshot(
         val rawScripts: Map<String, DialogScript>,
@@ -70,6 +68,10 @@ class DialogScriptRegistry(
     }
 
     internal fun load(manager: ResourceManager): Map<String, DialogScript> {
+        // ResourceLoader.addListenerOrdering 仅约束 apply 阶段的执行顺序，各监听器的 prepare 阶段并发运行；
+        // 在此处直接从当前 ResourceManager 同步读取设置后再构造解析器，确保脚本解析始终使用本轮重载的设置。
+        val settings = settingsSource(manager)
+        val parser = DialogParser { settings.defaultAudienceSelector }
         val loaded = linkedMapOf<String, DialogScript>()
         val resources = manager.listResources(DIALOG_DIRECTORY) { id -> id.path.endsWith(DIALOG_EXTENSION) }
         for ((identifier, resource) in resources) {

@@ -106,7 +106,7 @@ Alice: 都过来 @a[distance=..10] [goto next] @p
 
 ## 脚本命令裸名
 
-脚本命令写在命令序列里时可以裸写名字。执行前会给 `expect`、`check`、`goto`、`return` 加上 `st ` 前缀，给 `set`、`get`、`del`、`add`、`sub`、`size` 加上 `state ` 前缀，交给命令系统处理。也可以直接写 `state set ...` 这样的完整形式。要执行原版同名命令时写全限定名，例如 `minecraft:return`。`wait` 是动作关键字，在加载阶段拆分，不经过命令系统。
+脚本命令写在命令序列里时可以裸写名字。执行前会给 `expect`、`check`、`goto`、`return` 加上 `st ` 前缀，给 `set`、`get`、`del`、`add`、`sub`、`size` 加上 `state ` 前缀，交给命令系统处理。也可以直接写 `state set ...` 这样的完整形式。要执行原版同名命令时放在 `execute ... run` 之后。`wait` 是动作关键字，在加载阶段拆分，不经过命令系统。
 
 ## 后处理
 

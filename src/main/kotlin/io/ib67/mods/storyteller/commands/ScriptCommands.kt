@@ -57,6 +57,7 @@ class ScriptCommands(
                 )
                 .then(
                     Commands.literal("check")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(
                             Commands.argument("expr", StringArgumentType.greedyString())
                                 .executes { context ->

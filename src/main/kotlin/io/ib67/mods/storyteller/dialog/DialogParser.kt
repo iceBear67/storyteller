@@ -165,8 +165,8 @@ private val STATE_INLINE_FORBIDDEN = setOf("set", "del", "add", "sub")
  * expect 整体替换顶层 frame 的 allowedContinuation，之后只能压入列表中的
  * 对话。goto 压入目标 frame，目标对话结束弹出后，原 frame 从下一条命令继续。
  * return 弹出顶层 frame，带 all 时清空整个 frame 列表；return 后面的命令没有
- * 执行机会，后处理时会被截断。裸 return 保留给脚本命令，原版 return 需要写成
- * minecraft:return 或放在 execute ... run 之后。
+ * 执行机会，后处理时会被截断。裸 return 保留给脚本命令，原版 return 需要放在
+ * execute ... run 之后。
  *
  * set 写入玩家状态或全局状态，首参数为 global 时写全局状态。值取键名之后
  * 的全部文本，可以包含空格与分号；首尾成对的引号会被去掉，然后 true/false

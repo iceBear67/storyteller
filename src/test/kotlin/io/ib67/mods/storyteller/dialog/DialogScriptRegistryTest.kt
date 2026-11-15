@@ -1,6 +1,7 @@
 package io.ib67.mods.storyteller.dialog
 
 import io.ib67.mods.storyteller.settings.StorytellerSettings
+import io.ib67.mods.storyteller.settings.StorytellerSettingsRegistry
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -157,6 +158,35 @@ class DialogScriptRegistryTest {
             withManager(root) { manager ->
                 val script = configured.load(manager).getValue("settings-default")
                 val action = script.defaultDialog.actions.single() as DialogueAction
+                assertEquals("@a", action.audienceSelector.text)
+            }
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `first reload reads default audience selector before settings apply runs`() {
+        val settingsRegistry = StorytellerSettingsRegistry()
+        val scriptRegistry = DialogScriptRegistry(settingsRegistry::load)
+        val root = Files.createTempDirectory("dialog-settings-reload")
+        try {
+            write(root, "data/storyteller/settings.json", """{"defaultAudienceSelector": "@a"}""")
+            write(root, "data/test/dialog/reload-default.txt", "A: hi")
+            withManager(root) { manager ->
+                val applyTasks = mutableListOf<Runnable>()
+                val directExecutor = Executor { it.run() }
+                val deferredApplyExecutor = Executor { applyTasks += it }
+                val barrier = object : PreparableReloadListener.PreparationBarrier {
+                    override fun <T : Any> wait(value: T): CompletableFuture<T> = CompletableFuture.completedFuture(value)
+                }
+                val sharedState = PreparableReloadListener.SharedState(manager)
+                val settingsFuture = settingsRegistry.reload(sharedState, directExecutor, barrier, deferredApplyExecutor)
+                val scriptsFuture = scriptRegistry.reload(sharedState, directExecutor, barrier, deferredApplyExecutor)
+                applyTasks.forEach(Runnable::run)
+                settingsFuture.join()
+                scriptsFuture.join()
+                val action = scriptRegistry.get("reload-default")!!.defaultDialog.actions.single() as DialogueAction
                 assertEquals("@a", action.audienceSelector.text)
             }
         } finally {

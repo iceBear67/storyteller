@@ -42,13 +42,31 @@ class ScriptConditionEvaluator : ConditionEvaluator {
             "js",
             """
             (function () {
+              // 代理对象的 has 拦截全部字符串键名以让未写入的状态变量求值为 undefined，这会同时接管内置标识符的查找；
+              // 使用无原型的冻结白名单提供 Math、JSON 等共享内置对象，避免暴露 globalThis 或被表达式篡改内置方法。
+              var globals = Object.freeze(Object.assign(Object.create(null), {
+                Math: Object.freeze(Math),
+                JSON: Object.freeze(JSON),
+                Number: Number,
+                String: String,
+                Boolean: Boolean,
+                Array: Array,
+                Object: Object,
+                Date: Date,
+                RegExp: RegExp,
+                parseInt: parseInt,
+                parseFloat: parseFloat,
+                isNaN: isNaN,
+                isFinite: isFinite,
+                NaN: NaN,
+                Infinity: Infinity,
+                undefined: undefined
+              }));
               return function (__storyteller_context) {
-                // 未声明的标识符会抛出 ReferenceError，导致还没写入的状态变量让整个条件失败。
-                // 代理对象把所有字符串键都报告为存在，查不到时回落到 globalThis，
-                // 这样未设置的玩家状态变量以 undefined 参与求值，Math 等全局对象仍然可用。
                 var scope = new Proxy(__storyteller_context, {
                   has: function (target, key) { return typeof key === 'string'; },
-                  get: function (target, key) { return key in target ? target[key] : globalThis[key]; }
+                  get: function (target, key) { return key in target ? target[key] : globals[key]; },
+                  set: function (target, key) { throw new TypeError('Cannot assign to condition variable: ' + String(key)); }
                 });
                 with (scope) { return ($expression); }
               };

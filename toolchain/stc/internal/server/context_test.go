@@ -73,3 +73,18 @@ func TestDidOpenRejectsMalformedConfig(t *testing.T) {
 		t.Fatal("expected didOpen to fail for a malformed config")
 	}
 }
+
+func TestPathFromURIHandlesWindowsDriveAndUNC(t *testing.T) {
+	drivePath, ok := pathFromURI("file:///c%3A/pack/data/demo/dialog/start.txt")
+	if !ok || drivePath != filepath.FromSlash("c:/pack/data/demo/dialog/start.txt") {
+		t.Fatalf("unexpected Windows drive path %q (%v)", drivePath, ok)
+	}
+	upperDrive, ok := pathFromURI("file:///D:/pack/data/demo/dialog/start.txt")
+	if !ok || upperDrive != filepath.FromSlash("D:/pack/data/demo/dialog/start.txt") {
+		t.Fatalf("unexpected uppercase Windows drive path %q (%v)", upperDrive, ok)
+	}
+	uncPath, ok := pathFromURI("file://server/share/pack/data/demo/dialog/start.txt")
+	if !ok || uncPath != filepath.FromSlash("//server/share/pack/data/demo/dialog/start.txt") {
+		t.Fatalf("unexpected UNC path %q (%v)", uncPath, ok)
+	}
+}

@@ -43,6 +43,26 @@ class ScriptConditionEvaluatorTest {
     }
 
     @Test
+    fun `whitelisted globals are available while globalThis is hidden`() {
+        assertTrue(evaluator.evaluate("globalThis === undefined", emptyMap()))
+        assertTrue(evaluator.evaluate("Boolean(1) && Number('2') === 2 && String(3) === '3'", emptyMap()))
+        assertTrue(evaluator.evaluate("JSON.stringify({a: 1}) === '{\"a\":1}'", emptyMap()))
+        assertTrue(evaluator.evaluate("Array.isArray(items) && isFinite(1) && isNaN(NaN)", mapOf("items" to listOf(1))))
+    }
+
+    @Test
+    fun `mutating global state or scope variables is rejected`() {
+        assertThrows(ConditionEvaluationException::class.java) {
+            evaluator.evaluate("(globalThis.quest_done = true, true)", emptyMap())
+        }
+        assertThrows(ConditionEvaluationException::class.java) {
+            evaluator.evaluate("(quest_done = true, true)", emptyMap())
+        }
+        assertTrue(evaluator.evaluate("quest_done === undefined", emptyMap()))
+        assertTrue(evaluator.evaluate("Math.max(1, 2) === 2", emptyMap()))
+    }
+
+    @Test
     fun `unsupported variable type is rejected`() {
         assertThrows(ConditionEvaluationException::class.java) {
             evaluator.evaluate("value", mapOf("value" to Any()))

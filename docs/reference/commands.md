@@ -14,7 +14,7 @@
 | --- | --- |
 | `/st expect` | 管理员 |
 | `/st goto` | 管理员 |
-| `/st check` | 所有玩家 |
+| `/st check` | 管理员 |
 | `/st return` | 所有玩家 |
 | `/st reset` | 所有玩家 |
 | `/st run_action` | 所有玩家 |

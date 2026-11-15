@@ -28,7 +28,25 @@ func pathFromURI(uri string) (string, bool) {
 	if path == "" {
 		return "", false
 	}
+	if parsed.Host != "" {
+		if !strings.HasPrefix(path, "/") {
+			path = "/" + path
+		}
+		return filepath.FromSlash("//" + parsed.Host + path), true
+	}
+	if hasWindowsDrivePrefix(path) {
+		path = path[1:]
+	}
 	return filepath.FromSlash(path), true
+}
+
+func hasWindowsDrivePrefix(path string) bool {
+	if len(path) < 3 || path[0] != '/' || path[2] != ':' {
+		return false
+	}
+	letter := path[1]
+	isDrive := (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z')
+	return isDrive && (len(path) == 3 || path[3] == '/')
 }
 
 func contextForURI(uri string) (documentContext, error) {

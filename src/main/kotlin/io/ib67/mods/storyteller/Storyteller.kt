@@ -62,7 +62,7 @@ class Storyteller : ModInitializer {
 
     private val settingsRegistry = StorytellerSettingsRegistry()
     private val npcRegistry = NpcRegistry()
-    private val dialogScripts = DialogScriptRegistry { settingsRegistry.current }
+    private val dialogScripts = DialogScriptRegistry(settingsRegistry::load)
     private val stateManager = StateManager(
         ServerLifecycleEvents.SERVER_STARTED,
         ServerLifecycleEvents.BEFORE_SAVE,
