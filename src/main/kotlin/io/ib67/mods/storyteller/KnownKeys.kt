@@ -18,7 +18,7 @@ object KnownKeys {
     /**
      * 全局状态中的动作间隔，单位为游戏刻。
      */
-    val DIALOG_INTERVAL_TICKS: TypedKey<Number> = TypedKey.of("dialogIntervalTicks")
+    val DIALOG_INTERVAL_TICKS: TypedKey<Long> = TypedKey.ofLong("dialogIntervalTicks")
 
     /**
      * 玩家对话的挂起标记。

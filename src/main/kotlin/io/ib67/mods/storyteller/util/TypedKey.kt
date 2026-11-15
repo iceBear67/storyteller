@@ -1,6 +1,10 @@
 package io.ib67.mods.storyteller.util
 
-class TypedKey<V : Any>(val name: String) {
+@Suppress("UNCHECKED_CAST")
+class TypedKey<V : Any>(
+    val name: String,
+    val convert: (Any) -> V? = { it as V },
+) {
 
     init {
         require(name.isNotEmpty()) { "TypedKey name cannot be empty" }
@@ -10,6 +14,8 @@ class TypedKey<V : Any>(val name: String) {
 
     companion object {
         fun <V : Any> of(name: String): TypedKey<V> = TypedKey(name)
+
+        fun ofLong(name: String): TypedKey<Long> = TypedKey(name) { (it as? Number)?.toLong() }
     }
 }
 
@@ -23,8 +29,8 @@ open class TypedKeyMap(
     open fun contains(key: TypedKey<*>): Boolean = underlyingMap.containsKey(key.name)
 
     open operator fun <V : Any> get(key: TypedKey<V>): V? {
-        @Suppress("UNCHECKED_CAST")
-        return underlyingMap[key.name] as V?
+        val value = underlyingMap[key.name] ?: return null
+        return key.convert(value)
     }
 
     operator fun <V : Any> set(key: TypedKey<V>, value: V) = put(key, value)

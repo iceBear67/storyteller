@@ -1,12 +1,15 @@
 package io.ib67.mods.storyteller.state
 
 import io.ib67.mods.storyteller.dialog.DialogScriptRegistry
+import io.ib67.mods.storyteller.util.EventPublishingMap
+import io.ib67.mods.storyteller.util.MapChangeListener
 import io.ib67.mods.storyteller.util.TypedKeyMap
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 import net.fabricmc.fabric.api.event.Event
+import net.fabricmc.fabric.api.event.EventFactory
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.BeforeSave
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStarted
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStopping
@@ -36,12 +39,22 @@ class StateManager(
 
     private lateinit var globalFile: Path
 
-    var globalState: TypedKeyMap = TypedKeyMap()
+    internal val globalChanges: Event<MapChangeListener<String, Any>> =
+        EventFactory.createArrayBacked(MapChangeListener::class.java) { listeners ->
+            MapChangeListener { event ->
+                for (listener in listeners) {
+                    listener.onChanged(event)
+                }
+            }
+        }
+
+    var globalState: TypedKeyMap = TypedKeyMap(EventPublishingMap(globalChanges))
         private set
 
     var checkCommandScope: Boolean = true
 
     init {
+        installInternalStateGuards(globalChanges) { globalState }
         serverStarted.register(::onServerStarted)
         beforeSave.register { _, _, _ -> saveDirty() }
         serverStopping.register { saveDirty() }
@@ -59,7 +72,8 @@ class StateManager(
         globalFile = root.resolve(GLOBAL_FILE)
         Files.createDirectories(playerDirectory)
         playerStates.clear()
-        globalState = load(globalFile, TypedKeyMap())
+        globalState = TypedKeyMap(EventPublishingMap(globalChanges))
+        load(globalFile, globalState)
     }
 
     private fun onJoin(player: ServerPlayer) {

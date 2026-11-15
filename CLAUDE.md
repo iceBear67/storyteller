@@ -76,7 +76,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 ## 状态与存档
 
-`TypedKeyMap` 通过委托底层 Map 实现 `Map<String, Any>` 的读取接口，并提供按名称读写类型化值的方法；底层存储由构造参数传入 `MutableMap`，默认使用 `LinkedHashMap`。需要监听变更时，把 `EventPublishingMap` 包装在普通 `HashMap` 外作为底层存储传入；它通过构造函数接收一个 Fabric `Event<MapChangeListener<K, V>>`，在写入、删除、清空完成后调用该事件发布 `MapChangeEvent`。`TypedKey` 是类型化的键。`dirty`、`markClean()` 与 `markDirty()` 留在 `TypedKeyMap` 上，供存档判断使用。`PlayerState` 继承 `TypedKeyMap`，用 `KnownKeys.DIALOG_STACK` 保存 `DialogFrame` 列表，用 `KnownKeys.DIALOG_SCRIPT_CHECKSUM` 保存玩家使用的脚本校验和，用 `KnownKeys.DIALOG_SUSPENDED` 保存挂起标记，并通过 `currentFrame` 暴露顶层 frame。新增会话字段时修改 `DialogFrame` 与 `DialogFrameCodec`；其他玩家状态字段仍先在 `KnownKeys` 注册，再在 `PlayerState` 上添加属性。`DialogScript.resolve` 按对话 ID 解析出默认对话或子对话。
+`TypedKeyMap` 通过委托底层 Map 实现 `Map<String, Any>` 的读取接口，并提供按名称读写类型化值的方法；底层存储由构造参数传入 `MutableMap`，默认使用 `LinkedHashMap`。需要监听变更时，把 `EventPublishingMap` 包装在普通 `HashMap` 外作为底层存储传入；它通过构造函数接收一个 Fabric `Event<MapChangeListener<K, V>>`，在写入、删除、清空完成后调用该事件发布 `MapChangeEvent`。`TypedKey` 是类型化的键，类型转换由构造参数传入的闭包完成，默认闭包把底层 Map 里的 `Any` 强制转换为目标类型；`TypedKey.ofLong` 提供一个把任意 `Number` 转成 `Long` 的键。`dirty`、`markClean()` 与 `markDirty()` 留在 `TypedKeyMap` 上，供存档判断使用。`PlayerState` 继承 `TypedKeyMap`，用 `KnownKeys.DIALOG_STACK` 保存 `DialogFrame` 列表，用 `KnownKeys.DIALOG_SCRIPT_CHECKSUM` 保存玩家使用的脚本校验和，用 `KnownKeys.DIALOG_SUSPENDED` 保存挂起标记，并通过 `currentFrame` 暴露顶层 frame。新增会话字段时修改 `DialogFrame` 与 `DialogFrameCodec`；其他玩家状态字段仍先在 `KnownKeys` 注册，再在 `PlayerState` 上添加属性。`DialogScript.resolve` 按对话 ID 解析出默认对话或子对话。
 
 `StateManager` 持有全部玩家状态与全局状态。服务器启动时加载全局状态，玩家状态在玩家加入时加载；服务器保存、服务器停止与玩家断开时写入 NBT：
 
@@ -103,7 +103,7 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 `check <表达式>` 是脚本命令之一。表达式结果为 falsy 值时命令失败，同一条命令序列里后续命令不再执行，通常放在序列开头作为前提条件。表达式变量与动作条件相同。
 
-`DialogDirector` 压入 frame 时从全局状态的 `dialogIntervalTicks` 键读取动作间隔，键不存在时使用 1 游戏刻。间隔写入顶层 frame，当前对话的后续动作一直使用这个值；不同对话压入时读取各自当时的全局值，因此可以有不同速度。
+`DialogDirector` 压入 frame 时从全局状态的 `dialogIntervalTicks` 键读取动作间隔，键不存在时使用 1 游戏刻。该键由 `InternalStateListeners.kt` 中的 guard 监听写入，`StateManager` 在初始化时安装：小数取整、负数按 0 处理、非数值删除该键，服务器启动加载存档时同样生效。间隔写入顶层 frame，当前对话的后续动作一直使用这个值；不同对话压入时读取各自当时的全局值，因此可以有不同速度。
 
 条件由 `ScriptConditionEvaluator` 使用 GraalJS 求值。变量来自玩家状态的 `namedValues()`，另外附加名为 `global` 的全局状态映射。表达式必须返回布尔值，其他结果会抛出异常。编译后的表达式按源码缓存。
 

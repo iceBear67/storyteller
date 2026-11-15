@@ -92,6 +92,15 @@ class TypedKeyMapTest {
     }
 
     @Test
+    fun `long keys convert stored numbers`() {
+        val storage = linkedMapOf<String, Any>("count" to 3, "ratio" to 2.9, "text" to "value")
+        val map = TypedKeyMap(storage)
+        assertEquals(3L, map[TypedKey.ofLong("count")])
+        assertEquals(2L, map[TypedKey.ofLong("ratio")])
+        assertNull(map[TypedKey.ofLong("text")])
+    }
+
+    @Test
     fun `map interface delegates to the underlying map`() {
         val storage = LinkedHashMap<String, Any>()
         val map = TypedKeyMap(storage)

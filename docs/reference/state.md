@@ -13,7 +13,7 @@ Storyteller 用状态记录剧情进度：玩家状态每个玩家一份，全�
 
 读取玩家状态时，玩家自己没有的键会继续在全局状态里查找。玩家设置过的同名键优先。写入与删除仍然只作用于玩家状态，全局值不会被复制进玩家存档。
 
-内置的全局键 `dialogIntervalTicks` 保存对话的动作间隔（游戏刻），压入对话时读取，默认 1。运行中的对话可以用 `set frame intervalTicks <整数>` 修改当前 frame 的间隔，用 `get frame intervalTicks` 读取。
+内置的全局键 `dialogIntervalTicks` 保存对话的动作间隔（游戏刻），压入对话时读取，默认 1。写入小数会取整，负数按 0 处理，非数值会被删除。运行中的对话可以用 `set frame intervalTicks <整数>` 修改当前 frame 的间隔，用 `get frame intervalTicks` 读取。
 
 ## 值类型
 

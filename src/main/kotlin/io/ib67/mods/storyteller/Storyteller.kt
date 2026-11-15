@@ -79,11 +79,7 @@ class Storyteller : ModInitializer {
     private val debugActionRenderer = DebugActionRenderer(actionRenderer)
     private val conditionEvaluator = ScriptConditionEvaluator()
     private val director = DialogDirector(stateManager, dialogScripts) {
-        when (val value = stateManager.globalState[KnownKeys.DIALOG_INTERVAL_TICKS]) {
-            null -> 1L
-            is Byte, is Short, is Int, is Long -> value.toLong()
-            else -> throw IllegalStateException("Dialog interval must be an integer: $value")
-        }
+        stateManager.globalState[KnownKeys.DIALOG_INTERVAL_TICKS] ?: 1L
     }
 
     init {
