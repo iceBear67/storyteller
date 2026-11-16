@@ -379,6 +379,7 @@ func (s *Script) parseCommandAction(index int, span Span) *CommandAction {
 		return action
 	}
 	action.Selector = &Selector{Span: code}
+	s.validateSelector(index, code)
 	return action
 }
 
@@ -420,7 +421,9 @@ func (s *Script) splitDialogueTail(index int, body Span) (Span, *Selector, *Clic
 	if selectorStart, ok := trailingSelectorStart(raw, trimmed); ok {
 		prefix := trimSpan(raw, Span{Start: trimmed.Start, End: selectorStart})
 		if prefix.IsEmpty() || raw[prefix.End-1] != ']' {
-			return prefix, &Selector{Span: Span{Start: selectorStart, End: trimmed.End}}, nil
+			selector := &Selector{Span: Span{Start: selectorStart, End: trimmed.End}}
+			s.validateSelector(index, selector.Span)
+			return prefix, selector, nil
 		}
 	}
 	afterClick, click := s.splitClickCommand(index, trimmed)
@@ -435,7 +438,9 @@ func (s *Script) splitAudienceSelector(index int, span Span) (Span, *Selector) {
 	if !ok {
 		return trimmed, nil
 	}
-	return trimSpan(raw, Span{Start: trimmed.Start, End: start}), &Selector{Span: Span{Start: start, End: trimmed.End}}
+	selector := &Selector{Span: Span{Start: start, End: trimmed.End}}
+	s.validateSelector(index, selector.Span)
+	return trimSpan(raw, Span{Start: trimmed.Start, End: start}), selector
 }
 
 func trailingSelectorStart(raw string, span Span) (int, bool) {
@@ -453,6 +458,46 @@ func trailingSelectorStart(raw string, span Span) (int, bool) {
 	return start, true
 }
 
+func (s *Script) validateSelector(index int, span Span) {
+	text := s.Lines[index].Text[span.Start:span.End]
+	if len(text) < 2 || !strings.ContainsRune("aeprsn", rune(text[1])) {
+		s.addDiagnostic(index, span, SeverityError, "Unknown selector type: "+text)
+		return
+	}
+	if !selectorBracketsBalanced(text) {
+		s.addDiagnostic(index, span, SeverityError, "Selector has unbalanced brackets: "+text)
+	}
+}
+
+func selectorBracketsBalanced(text string) bool {
+	depth := 0
+	var quote byte
+	for i := 2; i < len(text); i++ {
+		c := text[i]
+		if quote != 0 {
+			switch c {
+			case '\\':
+				i++
+			case quote:
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '\'', '"':
+			quote = c
+		case '[':
+			depth++
+		case ']':
+			depth--
+			if depth < 0 {
+				return false
+			}
+		}
+	}
+	return depth == 0
+}
+
 func (s *Script) splitClickCommand(index int, body Span) (Span, *ClickCommand) {
 	raw := s.Lines[index].Text
 	sourceStart, sourceEnd := body.Start, body.End
@@ -464,6 +509,7 @@ func (s *Script) splitClickCommand(index int, body Span) (Span, *ClickCommand) {
 		beforeEnd := trimRight(raw, sourceStart, at)
 		if candidate != "" && !hasWhitespace(candidate) && beforeEnd > sourceStart && raw[beforeEnd-1] == ']' {
 			selector = &Span{Start: at, End: sourceEnd}
+			s.validateSelector(index, *selector)
 			sourceEnd = beforeEnd
 		}
 	}

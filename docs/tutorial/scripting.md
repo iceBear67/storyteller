@@ -67,7 +67,7 @@ Bob: 都过来听听。 @a[distance=..10]
 Bob: 都过来听听。 @a[distance=..10] [goto next] @s
 ```
 
-观众只接收文本，条件求值、命令执行与对话推进仍由触发对话的玩家完成。省略观众选择器时使用数据包里的 `data/storyteller/settings.json`：
+观众可以点击自己收到的文本，点击命令以点击者为执行者运行，`@s` 指向点击者；动作条件求值、命令动作执行与对话推进仍由触发对话的玩家完成。省略观众选择器时使用数据包里的 `data/storyteller/settings.json`：
 
 ```json
 {

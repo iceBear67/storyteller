@@ -36,6 +36,7 @@ fun renderDialogue(
                 is CommandInvocation.Raw -> throw IllegalStateException("Click command is not tokenized")
             }
             for (recipient in recipients) {
+                CommandTokenRegistry.allow(recipient.uuid, token)
                 CommandTokenRegistry.resetConsumed(recipient.uuid, token)
             }
             component.style = component.style.withClickEvent(

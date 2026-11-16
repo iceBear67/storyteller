@@ -61,6 +61,11 @@ func TestParseErrors(t *testing.T) {
 		{"unclosed command block", "[say a", "Command action is missing a closing bracket"},
 		{"invalid selector empty", "[say a] @", "Invalid selector: @"},
 		{"invalid selector whitespace", "[say a] @a b", "Invalid selector: @a b"},
+		{"unknown selector type", "[say a] @x", "Unknown selector type: @x"},
+		{"unclosed command selector", "[say a] @a[", "Selector has unbalanced brackets: @a["},
+		{"unknown audience selector", "Alice: hello @x", "Unknown selector type: @x"},
+		{"unclosed audience selector", "Alice: hello @a[distance=..10", "Selector has unbalanced brackets: @a[distance=..10"},
+		{"unclosed click selector", "Alice: go [say hi] @a[", "Selector has unbalanced brackets: @a["},
 		{"empty speaker", ": hello", "Speaker is empty"},
 		{"wait in click command", "Alice: hello [wait 20]", "wait cannot be used in a click command"},
 		{"flow command in inline command", "hello $expect a b$", "Flow command cannot be used in an inline command: expect a b"},
@@ -233,6 +238,7 @@ func TestDialogueAudience(t *testing.T) {
 		selector string
 	}{
 		{"Alice: hello @a[distance=..10]", "hello", "@a[distance=..10]", ""},
+		{"Alice: hello @e[nbt={Name:'[friendly]'}]", "hello", "@e[nbt={Name:'[friendly]'}]", ""},
 		{"Alice: hello @a[distance=..10] [goto next] @p", "hello", "@a[distance=..10]", "@p"},
 		{"Alice: hello [goto next] @e", "hello", "", "@e"},
 		{"Alice: write to me@example.com", "write to me@example.com", "", ""},
