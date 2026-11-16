@@ -94,15 +94,17 @@ data class WaitAction(
     }
 }
 
+private fun CommandCall.renderText(): String = buildString {
+    append(commands.joinToString("; "))
+    if (selector != CommandCall.DEFAULT_SELECTOR) {
+        append(' ').append(selector)
+    }
+}
+
 private fun CommandInvocation.renderText(): String =
     when (this) {
-        is CommandInvocation.Raw -> buildString {
-            append(call.commands.joinToString("; "))
-            if (call.selector != CommandCall.DEFAULT_SELECTOR) {
-                append(' ').append(call.selector)
-            }
-        }
-        is CommandInvocation.Tokenized -> token
+        is CommandInvocation.Raw -> call.renderText()
+        is CommandInvocation.Tokenized -> CommandTokenRegistry.commandFor(token)?.renderText() ?: token
     }
 
 @JvmInline

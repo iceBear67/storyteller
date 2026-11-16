@@ -373,8 +373,8 @@ class ScriptCommands(
                 text == "false" -> false
                 INTEGER_LITERAL.matches(text) -> text.toIntOrNull() ?: text.toLongOrNull()
                     ?: throw IllegalArgumentException("Integer literal is out of range: $text")
-                DECIMAL_LITERAL.matches(text) -> text.toDoubleOrNull()
-                    ?: throw IllegalArgumentException("Invalid decimal literal: $text")
+                DECIMAL_LITERAL.matches(text) -> text.toDoubleOrNull()?.takeIf { it.isFinite() }
+                    ?: throw IllegalArgumentException("Decimal literal is out of range: $text")
                 else -> text
             }
         } catch (_: IllegalArgumentException) {

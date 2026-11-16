@@ -52,7 +52,7 @@ class ScriptFunctionRunner : AutoCloseable {
                     globalView.proxy(),
                     view.proxy(),
                     ScriptParamView(param).proxy(),
-                    ScriptCommandContext(source, source.player, script.id, playerState?.currentFrame),
+                    ScriptCommandContext(source, source.player, playerState, script.id),
                 ),
             )
             return toCommandResult(result)

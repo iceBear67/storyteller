@@ -3,6 +3,7 @@ package io.ib67.mods.storyteller.dialog.runner
 import io.ib67.mods.storyteller.dialog.CommandAction
 import io.ib67.mods.storyteller.dialog.CommandCall
 import io.ib67.mods.storyteller.dialog.CommandInvocation
+import io.ib67.mods.storyteller.dialog.CommandTokenRegistry
 import io.ib67.mods.storyteller.dialog.Condition
 import io.ib67.mods.storyteller.dialog.DialogueAction
 import io.ib67.mods.storyteller.dialog.TextSegment
@@ -75,6 +76,21 @@ class DebugActionRendererTest {
         )
         val component = renderer.render(action) { error("Inline command must not be called") }!!
         assertEquals("Alice: hi", component.string)
+    }
+
+    @Test
+    fun `debug output resolves click command tokens`() {
+        val builder = CommandTokenRegistry.builder()
+        val token = builder.register(CommandCall(commands = listOf("say hi"), selector = "@a"))
+        CommandTokenRegistry.install(builder)
+        val action = DialogueAction(
+            condition = null,
+            speaker = "Alice",
+            text = listOf(TextSegment.Literal("hi")),
+            clickCommand = CommandInvocation.Tokenized(token),
+        )
+        val component = renderer.render(action) { error("Inline command must not be called") }!!
+        assertEquals("Alice: hi\n  ↘ Alice: hi [say hi @a]", component.string)
     }
 
     @Test

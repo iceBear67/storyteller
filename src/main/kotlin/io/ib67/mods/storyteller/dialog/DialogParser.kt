@@ -147,7 +147,9 @@ private val STATE_INLINE_FORBIDDEN = setOf("set", "del", "add", "sub")
  * 脚本命令 ::= "expect" { 引用 }
  *            | "check" 表达式
  *            | "set" [ "global" ] 键名 值
+ *            | "set" "frame" "intervalTicks" 整数
  *            | "get" [ "global" ] 键名
+ *            | "get" "frame" "intervalTicks"
  *            | "goto" 引用
  *            | "del" [ "global" ] 键名
  *            | "add" [ "global" ] 键名 值
@@ -168,10 +170,13 @@ private val STATE_INLINE_FORBIDDEN = setOf("set", "del", "add", "sub")
  * 执行机会，后处理时会被截断。裸 return 保留给脚本命令，原版 return 需要放在
  * execute ... run 之后。
  *
- * set 写入玩家状态或全局状态，首参数为 global 时写全局状态。值取键名之后
- * 的全部文本，可以包含空格与分号；首尾成对的引号会被去掉，然后 true/false
- * 解析为布尔，整数解析为 Int 或 Long，小数解析为 Double，其余解析为字符串。
+ * set 写入玩家状态或全局状态，首参数为 global 时写全局状态，首参数为 frame
+ * 时写当前顶层 frame 的 intervalTicks。值取键名之后的全部文本，可以包含
+ * 空格与分号；首尾成对的引号会被去掉，然后 true/false 解析为布尔，整数
+ * 解析为 Int 或 Long，小数解析为 Double，其余解析为字符串。frame 的
+ * intervalTicks 必须是不小于 0 的整数，没有进行中的对话时命令失败。
  * get 读取对应的值并作为文本发给命令来源；放在内联命令里时可以嵌入对白文本。
+ * get 带 frame 时读取当前顶层 frame 的 intervalTicks。
  * del 删除对应的键值对，键名不存在时忽略。set、get、del、add、sub 与 size
  * 拒绝 dialogStack 键名。
  *

@@ -1,6 +1,7 @@
 package io.ib67.mods.storyteller.script
 
 import io.ib67.mods.storyteller.dialog.session.DialogFrame
+import io.ib67.mods.storyteller.state.PlayerState
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
@@ -11,9 +12,11 @@ import org.graalvm.polyglot.proxy.ProxyObject
 class ScriptCommandContext(
     private val source: CommandSourceStack,
     private val player: ServerPlayer?,
+    private val playerState: PlayerState?,
     private val scriptId: String,
-    private val frame: DialogFrame?,
 ) : ProxyObject {
+
+    private val frame: DialogFrame? = playerState?.currentFrame
 
     val server: MinecraftServer?
         get() = source.server
@@ -23,7 +26,7 @@ class ScriptCommandContext(
         "player" -> player
         "server" -> server
         "scriptId" -> scriptId
-        "frame" -> frame?.let { FrameView(it) }
+        "frame" -> frame?.let { FrameView(it, playerState) }
         else -> null
     }
 
@@ -41,6 +44,7 @@ class ScriptCommandContext(
 
     private class FrameView(
         private val frame: DialogFrame,
+        private val playerState: PlayerState?,
     ) : ProxyObject {
 
         override fun getMember(key: String): Any? = when (key) {
@@ -63,6 +67,8 @@ class ScriptCommandContext(
             val ticks = value.asLong()
             check(ticks >= 0) { "Dialog interval cannot be negative" }
             frame.intervalTicks = ticks
+            // The frame is stored inside PlayerState, so direct mutation must mark the owning state dirty.
+            playerState?.markDirty()
         }
 
         override fun removeMember(key: String): Boolean {

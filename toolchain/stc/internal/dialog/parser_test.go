@@ -574,6 +574,22 @@ func TestFlowCommandArguments(t *testing.T) {
 	}
 }
 
+func TestCommandsAfterReturnAreUnreachable(t *testing.T) {
+	for _, source := range []string{
+		"[return; goto missing]",
+		"[st return all; goto missing]",
+	} {
+		script := analyze(source)
+		requireDiagnostic(t, script, "Unreachable command after return")
+		if len(script.Diagnostics) != 1 {
+			t.Fatalf("expected only the unreachable diagnostic for %q, got %v", source, diagnosticsOf(script))
+		}
+		if script.Diagnostics[0].Severity != SeverityError {
+			t.Fatalf("expected an error diagnostic for %q, got %v", source, script.Diagnostics[0].Severity)
+		}
+	}
+}
+
 func TestRepeatable(t *testing.T) {
 	requireDiagnostic(t, analyze("[repeatable; say hi]"), "repeatable can only be used in a click command")
 	requireDiagnostic(t, analyze("Alice: hi [repeatable]"), "repeatable must be followed by a command")

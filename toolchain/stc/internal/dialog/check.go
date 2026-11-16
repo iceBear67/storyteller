@@ -159,9 +159,30 @@ func (s *Script) checkCommands(line int, commands []Command, context commandCont
 			start = 1
 		}
 	}
-	for _, command := range commands[start:] {
+	remaining := commands[start:]
+	for index, command := range remaining {
 		s.checkCommand(line, command, context)
+		if context == contextInlineCommand || commandFlowWord(raw, command) != "return" {
+			continue
+		}
+		if index+1 < len(remaining) {
+			s.addDiagnostic(line, Span{Start: remaining[index+1].Span.Start, End: remaining[len(remaining)-1].Span.End},
+				SeverityError, "Unreachable command after return")
+		}
+		break
 	}
+}
+
+func commandFlowWord(raw string, command Command) string {
+	words := wordSpans(raw, command.Span)
+	if len(words) == 0 {
+		return ""
+	}
+	first := spanText(raw, words[0])
+	if first == "st" && len(words) > 1 {
+		return spanText(raw, words[1])
+	}
+	return first
 }
 
 func (s *Script) checkCommand(line int, command Command, context commandContext) {

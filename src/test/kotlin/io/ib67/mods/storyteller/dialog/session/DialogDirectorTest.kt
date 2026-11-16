@@ -129,6 +129,17 @@ class DialogDirectorTest {
     }
 
     @Test
+    fun `progress saturates when the interval overflows`() {
+        val root = register("director-overflow")
+        val state = PlayerState()
+        director.pushDialog(state, ref(root), 0L)
+        val frame = state.currentFrame!!
+        frame.intervalTicks = Long.MAX_VALUE
+        assertTrue(director.applyActionProgress(state, frame, true, 10L))
+        assertEquals(Long.MAX_VALUE, state.currentFrame!!.nextActionTick)
+    }
+
+    @Test
     fun `progress distinguishes identical frames by identity`() {
         val root = register("director-identity-two")
         val state = PlayerState()

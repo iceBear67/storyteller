@@ -79,13 +79,13 @@ stc build [工作区]
 ### 部署到游戏
 
 ```bash
-stc build --minecraft <Minecraft根目录> --world <世界名> [工作区]
+stc build --world <存档目录> [工作区]
 ```
 
-把两个包以目录形式部署到游戏目录，不生成压缩包：
+把两个包以目录形式部署到游戏目录，不生成压缩包。存档目录是 `<Minecraft根目录>/saves/<世界名>`，Minecraft 根目录由存档目录向上两级得到：
 
-- `<根目录>/resourcepacks/<工作区目录名>/`
-- `<根目录>/saves/<世界名>/datapacks/<工作区目录名>/`
+- `<存档目录>/datapacks/<工作区目录名>/`
+- `<Minecraft根目录>/resourcepacks/<工作区目录名>/`
 
 部署会替换目标目录的 `pack.mcmeta` 与 `assets/` 或 `data/`，保留目录里的其他文件。
 

@@ -369,6 +369,17 @@ class StorytellerCommandsTest {
         }
     }
 
+    @Test
+    fun `state set rejects non-finite decimals`() {
+        val state = createStateManager()
+        val dispatcher = dispatcher(DebugToggleEvent(), state)
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        assertThrows(CommandSyntaxException::class.java) {
+            dispatcher.execute("state set global huge 1e999", source)
+        }
+        assertFalse(state.globalState.contains(TypedKey.of<Any>("huge")))
+    }
+
     private fun createStateManager(): StateManager {
         val started = EventFactory.createArrayBacked(ServerLifecycleEvents.ServerStarted::class.java) { listeners ->
             ServerLifecycleEvents.ServerStarted { server ->

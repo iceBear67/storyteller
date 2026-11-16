@@ -256,8 +256,10 @@ class ScriptFunctionRunnerTest {
             )
         }
         assertEquals(1, run("read", state = state))
+        state.markClean()
         assertEquals(1, run("write", state = state))
         assertEquals(5L, state.currentFrame!!.intervalTicks)
+        assertTrue(state.dirty)
     }
 
     @Test

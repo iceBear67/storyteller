@@ -153,7 +153,7 @@ class DialogDirector internal constructor(
             expected.copy(
                 actionIndex = expected.actionIndex + 1,
                 actionTicks = null,
-                nextActionTick = now + expected.intervalTicks,
+                nextActionTick = now + expected.intervalTicks.coerceAtMost(Long.MAX_VALUE - now),
             )
         } else {
             expected.copy(actionTicks = (expected.actionTicks ?: 0) + 1)
