@@ -34,6 +34,7 @@ export default defineConfig({
             { text: '状态与存档', link: '/reference/state' },
             { text: '对话运行', link: '/reference/runtime' },
             { text: '触发实体', link: '/reference/entities' },
+            { text: '自定义物品', link: '/reference/items' },
             { text: '工具链', link: '/reference/toolchain' }
           ]
         }

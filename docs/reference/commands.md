@@ -1,6 +1,6 @@
 # 脚本命令
 
-脚本命令、状态命令、`/st reset`、`/st run_action` 与 `/st run` 的完整参数与语义。教程见[对话脚本](../tutorial/scripting.md)。
+脚本命令、状态命令、`/st reset`、`/st run_action`、`/st run` 与 `/st give` 的完整参数与语义。教程见[对话脚本](../tutorial/scripting.md)。
 
 `expect`、`check`、`goto`、`return` 注册在 `/st` 命令树下，`set`、`get`、`del`、`add`、`sub`、`size` 注册在 `/state` 命令树下。写在对话脚本或触发实体里时可以裸写命令名。
 
@@ -19,6 +19,7 @@
 | `/st reset` | 所有玩家 |
 | `/st run_action` | 所有玩家 |
 | `/st run` | 管理员 |
+| `/st give` | 管理员 |
 | `/state set` | 管理员 |
 | `/state del` | 管理员 |
 | `/state add` | 管理员 |
@@ -165,6 +166,14 @@ return [all]
 
 运行 `data/<命名空间>/scripts/` 下 ES 模块导出的 JavaScript 函数。函数名称由数据包命名空间与导出名组成，例如 `/st run quest:greet`。参数是 NBT 复合标签，省略时是空对象。命令需要管理员权限，返回值作为命令结果。脚本写法与运行时变量见[脚本函数](./script-functions.md)。
 
+## /st give
+
+```text
+/st give <目标> <物品> [数量]
+```
+
+把数据包定义里的物品发给目标玩家。`目标` 使用原版实体选择器，命令来源可以是控制台；数量默认 1，按物品最大堆叠数拆分，放不下的部分掉落在玩家附近。物品 ID 是 `data/<命名空间>/item/` 下的定义 ID，支持补全。命令需要管理员权限。定义格式见[自定义物品](./items.md)。
+
 ## 速查表
 
 | 命令 | 语法 | 作用 |
@@ -182,3 +191,4 @@ return [all]
 | `reset` | `/st reset` | 清空执行玩家的对话进度 |
 | `run_action` | `/st run_action <token>` | 执行点击命令的内部入口 |
 | `run` | `/st run <命名空间>:<函数名> [<参数>]` | 运行脚本函数 |
+| `give` | `/st give <目标> <物品> [数量]` | 发放数据包自定义物品 |

@@ -1,7 +1,9 @@
 package io.ib67.mods.storyteller
 
 import io.ib67.mods.storyteller.commands.ActionCommands
+import io.ib67.mods.storyteller.commands.CustomItemArgument
 import io.ib67.mods.storyteller.commands.DialogRefArgument
+import io.ib67.mods.storyteller.commands.GiveItemCommand
 import io.ib67.mods.storyteller.commands.ScriptCommands
 import io.ib67.mods.storyteller.commands.ScriptFunctionArgument
 import io.ib67.mods.storyteller.commands.ScriptRunCommand
@@ -23,6 +25,8 @@ import io.ib67.mods.storyteller.entity.CharacterEvents
 import io.ib67.mods.storyteller.entity.CollisionTrigger
 import io.ib67.mods.storyteller.entity.InteractTrigger
 import io.ib67.mods.storyteller.entity.TriggerEvents
+import io.ib67.mods.storyteller.item.CustomItem
+import io.ib67.mods.storyteller.item.CustomItemRegistry
 import io.ib67.mods.storyteller.net.DebugStateBroadcaster
 import io.ib67.mods.storyteller.net.DebugStatePayload
 import io.ib67.mods.storyteller.npc.NpcRegistry
@@ -54,6 +58,7 @@ import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.MobCategory
+import net.minecraft.world.item.Item
 import org.slf4j.LoggerFactory
 
 internal val LOGGER = LoggerFactory.getLogger("storyteller")
@@ -62,6 +67,7 @@ class Storyteller : ModInitializer {
 
     private val settingsRegistry = StorytellerSettingsRegistry()
     private val npcRegistry = NpcRegistry()
+    private val customItems = CustomItemRegistry()
     private val dialogScripts = DialogScriptRegistry(settingsRegistry::load)
     private val stateManager = StateManager(
         ServerLifecycleEvents.SERVER_STARTED,
@@ -119,6 +125,7 @@ class Storyteller : ModInitializer {
             CommandRegistrationCallback.EVENT,
         )
         ActionCommands(commandExecutor, stateManager, CommandRegistrationCallback.EVENT)
+        GiveItemCommand(customItems, CommandRegistrationCallback.EVENT)
         WorldAnnouncementBroadcaster(ServerTickEvents.END_SERVER_TICK)
     }
 
@@ -141,6 +148,11 @@ class Storyteller : ModInitializer {
         FabricDefaultAttributeRegistry.register(type, Mob.createMobAttributes())
     }
 
+    private fun registerCustomItem() {
+        val key = ResourceKey.create(Registries.ITEM, CustomItem.ID)
+        Registry.register(BuiltInRegistries.ITEM, key, CustomItem(Item.Properties().setId(key)))
+    }
+
     private fun <T : Entity> registerEntity(
         id: String,
         width: Float,
@@ -160,6 +172,7 @@ class Storyteller : ModInitializer {
     override fun onInitialize() {
         registerTriggerEntities()
         registerCharacterEntity()
+        registerCustomItem()
         PayloadTypeRegistry.clientboundPlay().register(DebugStatePayload.TYPE, DebugStatePayload.CODEC)
         ArgumentTypeRegistry.registerArgumentType(
             Identifier.fromNamespaceAndPath("storyteller", "dialog_ref"),
@@ -171,10 +184,16 @@ class Storyteller : ModInitializer {
             ScriptFunctionArgument::class.java,
             SingletonArgumentInfo.contextFree { ScriptFunctionArgument() },
         )
+        ArgumentTypeRegistry.registerArgumentType(
+            Identifier.fromNamespaceAndPath("storyteller", "custom_item"),
+            CustomItemArgument::class.java,
+            SingletonArgumentInfo.contextFree { CustomItemArgument(customItems) },
+        )
         val loader = ResourceLoader.get(PackType.SERVER_DATA)
         val dialogScriptsId = Identifier.fromNamespaceAndPath("storyteller", "dialog_scripts")
         loader.registerReloadListener(StorytellerSettingsRegistry.ID, settingsRegistry)
         loader.registerReloadListener(NpcRegistry.ID, npcRegistry)
+        loader.registerReloadListener(CustomItemRegistry.ID, customItems)
         loader.registerReloadListener(dialogScriptsId, dialogScripts)
         loader.registerReloadListener(ScriptFunctionRegistry.ID, scriptFunctions)
         loader.addListenerOrdering(StorytellerSettingsRegistry.ID, dialogScriptsId)

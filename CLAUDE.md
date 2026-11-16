@@ -47,9 +47,10 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 - `dialog`：对话模型（`Action`、`Dialog`、`DialogScript`）、`DialogParser` 与 `DialogScriptRegistry`。
 - `dialog/runner`：条件求值、动作渲染与命令执行。
-- `commands`：`/st` 与 `/state` 根命令、脚本命令、点击命令入口、`DialogRefArgument`、`ScriptFunctionArgument` 与 `StateSelectorOptions`。
+- `commands`：`/st` 与 `/state` 根命令、脚本命令、点击命令入口、`DialogRefArgument`、`ScriptFunctionArgument`、`CustomItemArgument` 与 `StateSelectorOptions`。
 - `dialog/session`：对话 frame、`DialogDirector`、按游戏刻推进的对话会话与 `ActionTickEvent`。
 - `entity`：三种触发实体、`Character` 实体与事件处理。
+- `item`：自定义物品定义、`CustomItemRegistry` 与物品构造。
 - `npc`：NPC 定义解析、`NpcRegistry`、角色说话反馈。
 - `script`：数据包 JavaScript 脚本函数的注册、执行与状态视图。
 - `state`：玩家状态与全局状态的加载、保存。
@@ -142,6 +143,22 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 `storyteller:character` 实体继承 `Mob`，关闭 AI、重力与物理推动，保持静止，设为持久存在，可以被选中，不接受伤害。NBT 字段 `npc` 保存 NPC ID，`customName` 使用原版字段。实体每个游戏刻重新读取 NPC 定义，定义实例变化时更新同步的模型 ID 与可见状态。有效名称优先取 `customName`，否则取定义里的名称。`CharacterEvents` 在交互与攻击时执行定义里的 `interact`、`attack` 命令，以玩家为执行者，并阻止原版交互与伤害。
 
 顶层方法 `playCharacterSpeech` 监听 `ActionTickEvent`，在对白动作开始的那个游戏刻查找执行玩家半径 32 格内名称匹配的角色，选择最近的一个，让它转向玩家、挥动主手并在自身位置播放 `voice`。模型通过同步的实体类型 ID 交给客户端；`CharacterRenderer` 按模型缓存一个代理实体，把角色位置、朝向与挥手状态复制给它，再用原实体渲染器提交模型。空模型与 `minecraft:player` 使用 `ClientMannequin`。
+
+## 自定义物品
+
+`CustomItemRegistry` 是服务端数据包重载监听器，注册 ID 为 `storyteller:item_specs`。它读取 `data/<命名空间>/item/` 下的 `.json` 文件，允许子目录；物品定义 ID 使用完整命名空间标识，例如 `data/mypack/item/elder_staff.json` 的 ID 是 `mypack:elder_staff`。
+
+定义字段：
+
+- `base`：必填，已注册的非空气物品 ID，用来继承默认 component。
+- `model`：必填，物品模型 ID，客户端资源包需要在 `assets/<命名空间>/items/<路径>.json` 提供对应模型。
+- `components`：可选，JSON 对象，键为 component ID，值按该 component 的 codec 解析。键前加 `!` 且值为 `{}` 删除继承来的 component。`minecraft:item_model` 不允许写在这里，模型由 `model` 字段决定。
+
+`DataComponentPatch.CODEC` 与原版战利品表 `minecraft:set_components` 使用同一个 codec，因此 `components` 直接使用 JSON 对象。加载阶段校验 JSON 结构、`base`、component 键与重复 ID；component 的值可能引用动态注册表，完整解码在 `/st give` 时用 `RegistryOps` 完成，失败时命令直接报错。
+
+所有定义共用物品类型 `storyteller:custom_item`。构造物品时先复制 `base` 的 component，再叠加定义补丁，写入 `item_model`，并在 `custom_data` 的 `storyteller:item` 键写入定义 ID。定义重载只影响之后给出的物品，已经存在的物品保留原 component。
+
+`/st give <目标> <物品> [数量]` 需要游戏管理员权限，使用原版实体选择器，按物品最大堆叠数拆分，放不下的部分掉落在玩家附近。物品定义 ID 补全由 `CustomItemArgument` 提供。
 
 ## Mixin 配置
 
