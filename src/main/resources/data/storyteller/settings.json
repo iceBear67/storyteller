@@ -1,3 +1,4 @@
 {
-  "defaultAudienceSelector": "@s"
+  "defaultAudienceSelector": "@s",
+  "load": []
 }

@@ -9,6 +9,7 @@ import net.minecraft.util.profiling.ProfilerFiller
 
 data class StorytellerSettings(
     val defaultAudienceSelector: ParsedSelector,
+    val load: List<String> = emptyList(),
 ) {
 
     companion object {
@@ -33,7 +34,19 @@ class StorytellerSettingsRegistry : SimplePreparableReloadListener<StorytellerSe
         val json = JsonParser.parseString(resource.readAllAsString()).asJsonObject
         val selector = json.get("defaultAudienceSelector")
             ?: throw IllegalArgumentException("settings.json is missing defaultAudienceSelector")
-        return StorytellerSettings(ParsedSelector.parse(selector.asString))
+        val load = json.get("load")?.let { element ->
+            require(element.isJsonArray) { "settings.json load must be an array" }
+            val entries = element.asJsonArray.map { entry ->
+                require(entry.isJsonPrimitive && entry.asJsonPrimitive.isString) {
+                    "settings.json load entries must be strings"
+                }
+                entry.asString
+            }
+            require(entries.all { it.isNotBlank() }) { "settings.json load entries must not be blank" }
+            require(entries.size == entries.toSet().size) { "settings.json load contains duplicate entries" }
+            entries
+        } ?: emptyList()
+        return StorytellerSettings(ParsedSelector.parse(selector.asString), load)
     }
 
     override fun apply(

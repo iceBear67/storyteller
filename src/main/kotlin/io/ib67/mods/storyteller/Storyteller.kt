@@ -33,6 +33,7 @@ import io.ib67.mods.storyteller.net.DebugStatePayload
 import io.ib67.mods.storyteller.npc.NpcRegistry
 import io.ib67.mods.storyteller.script.ScriptFunctionRegistry
 import io.ib67.mods.storyteller.script.ScriptFunctionRunner
+import io.ib67.mods.storyteller.settings.StorytellerConfigLoader
 import io.ib67.mods.storyteller.settings.StorytellerSettingsRegistry
 import io.ib67.mods.storyteller.state.StateManager
 import net.fabricmc.api.ModInitializer
@@ -82,6 +83,7 @@ class Storyteller : ModInitializer {
     )
     private val scriptFunctions = ScriptFunctionRegistry()
     private val scriptRunner = ScriptFunctionRunner()
+    private val configLoader = StorytellerConfigLoader(settingsRegistry, scriptFunctions, scriptRunner)
     private val commandExecutor = CommandExecutor()
     private val interactionComponents = ItemInteractionComponents.register()
     private val actionTickEvent = ActionTickEvent()
@@ -203,7 +205,11 @@ class Storyteller : ModInitializer {
         loader.registerReloadListener(CustomItemRegistry.ID, customItems)
         loader.registerReloadListener(dialogScriptsId, dialogScripts)
         loader.registerReloadListener(ScriptFunctionRegistry.ID, scriptFunctions)
+        loader.registerReloadListener(StorytellerConfigLoader.ID, configLoader)
         loader.addListenerOrdering(StorytellerSettingsRegistry.ID, dialogScriptsId)
+        loader.addListenerOrdering(StorytellerSettingsRegistry.ID, StorytellerConfigLoader.ID)
+        loader.addListenerOrdering(ScriptFunctionRegistry.ID, StorytellerConfigLoader.ID)
+        loader.addListenerOrdering(StorytellerConfigLoader.ID, dialogScriptsId)
     }
 
     companion object {

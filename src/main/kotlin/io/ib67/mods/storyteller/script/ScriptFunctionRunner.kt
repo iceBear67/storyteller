@@ -1,6 +1,7 @@
 package io.ib67.mods.storyteller.script
 
 import io.ib67.mods.storyteller.KnownKeys
+import io.ib67.mods.storyteller.settings.StorytellerConfig
 import io.ib67.mods.storyteller.state.PlayerState
 import io.ib67.mods.storyteller.state.StateView
 import io.ib67.mods.storyteller.util.TypedKeyMap
@@ -61,6 +62,10 @@ class ScriptFunctionRunner : AutoCloseable {
             globalView.close()
             view.close()
         }
+    }
+
+    fun runConfig(script: ScriptFunction, config: StorytellerConfig) {
+        functionFor(script).execute(config)
     }
 
     private fun arguments(

@@ -13,6 +13,7 @@ import net.minecraft.server.packs.PathPackResources
 import net.minecraft.server.packs.repository.PackSource
 import net.minecraft.server.packs.resources.MultiPackResourceManager
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 
@@ -40,6 +41,67 @@ class StorytellerSettingsTest {
             }
         } finally {
             root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `settings file provides the load function list`() {
+        val root = Files.createTempDirectory("storyteller-settings-load")
+        try {
+            val file = root.resolve("data/storyteller/settings.json")
+            Files.createDirectories(file.parent)
+            Files.writeString(
+                file,
+                """{"defaultAudienceSelector":"@a","load":["test:first","test:second"]}""",
+                StandardCharsets.UTF_8,
+            )
+            withManager(root) { manager ->
+                val settings = StorytellerSettingsRegistry().load(manager)
+                assertEquals(listOf("test:first", "test:second"), settings.load)
+            }
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `missing load field uses an empty list`() {
+        val root = Files.createTempDirectory("storyteller-settings-load-default")
+        try {
+            val file = root.resolve("data/storyteller/settings.json")
+            Files.createDirectories(file.parent)
+            Files.writeString(file, """{"defaultAudienceSelector":"@a"}""", StandardCharsets.UTF_8)
+            withManager(root) { manager ->
+                val settings = StorytellerSettingsRegistry().load(manager)
+                assertEquals(emptyList<String>(), settings.load)
+            }
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `invalid load lists are rejected`() {
+        val contents = listOf(
+            """{"defaultAudienceSelector":"@a","load":{}}""",
+            """{"defaultAudienceSelector":"@a","load":["test:first",1]}""",
+            """{"defaultAudienceSelector":"@a","load":[""]}""",
+            """{"defaultAudienceSelector":"@a","load":["test:first","test:first"]}""",
+        )
+        for (content in contents) {
+            val root = Files.createTempDirectory("storyteller-settings-load-invalid")
+            try {
+                val file = root.resolve("data/storyteller/settings.json")
+                Files.createDirectories(file.parent)
+                Files.writeString(file, content, StandardCharsets.UTF_8)
+                withManager(root) { manager ->
+                    assertThrows(IllegalArgumentException::class.java) {
+                        StorytellerSettingsRegistry().load(manager)
+                    }
+                }
+            } finally {
+                root.toFile().deleteRecursively()
+            }
         }
     }
 
