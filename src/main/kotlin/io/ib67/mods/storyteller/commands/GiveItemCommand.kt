@@ -8,21 +8,17 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException
 import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import com.mojang.serialization.JsonOps
-import io.ib67.mods.storyteller.item.CustomItem
 import io.ib67.mods.storyteller.item.CustomItemRegistry
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.event.Event
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.commands.arguments.EntityArgument
-import net.minecraft.core.Holder
-import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.RegistryOps
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
-import net.minecraft.world.item.Item
 
 class GiveItemCommand(
     private val items: CustomItemRegistry,
@@ -60,7 +56,7 @@ class GiveItemCommand(
         val id = Identifier.parse(context.getArgument("item", String::class.java))
         val spec = items.get(id) ?: throw unknownItem(id)
         val ops = RegistryOps.create(JsonOps.INSTANCE, context.source.server.registryAccess())
-        val prototype = spec.createStack(customItemHolder(), 1, ops)
+        val prototype = spec.createStack(1, ops)
         val maxStackSize = prototype.maxStackSize
         val maxAllowedCount = maxStackSize * 100
         if (count > maxAllowedCount) {
@@ -106,10 +102,6 @@ class GiveItemCommand(
         )
         return Command.SINGLE_SUCCESS
     }
-
-    private fun customItemHolder(): Holder<Item> =
-        BuiltInRegistries.ITEM.get(CustomItem.ID)
-            .orElseThrow { IllegalStateException("Custom item '${CustomItem.ID}' is not registered") }
 
     private fun unknownItem(id: Identifier): CommandSyntaxException =
         SimpleCommandExceptionType(Component.literal("Unknown custom item: $id")).create()

@@ -90,6 +90,37 @@ VS Code 设置 `storyteller.editor.lintCondition` 可以覆盖 `editor.lintCondi
 
 `stc build --watch` 在首次构建后继续运行，监视工作区的 `pack.mcmeta`、`stc.json`、`.stc/overrides.json` 与资源包、数据包源目录（`--assets` 与 `--data` 覆盖后的位置），文件变化停止 200 毫秒后重新构建。未传 `--world` 且配置了 `build.watch.outputWorldDir` 时，首次构建与后续重建都会部署到该存档目录；没有这个键时生成压缩包。命令行显式传入的 `--world` 始终优先。
 
+## 数据包处理管道
+
+`stc build` 在写出数据包之前把源目录加载为虚拟包，按顺序执行 pass。pass 可以读取、改写、新增与删除文件；没有改写的文件按原始字节写出，源目录本身不会被修改。
+
+当前唯一的 pass 是物品引用改写：
+
+- 读取 `data/<命名空间>/item/**/*.json` 中的物品定义。
+- 配方原料里的 `#<定义ID>` 改写为 Fabric 的 `fabric:custom_data` 原料；一个原料的备选数组改写为 `fabric:any`。
+- 配方 `result` 与 `minecraft:brewing` 的 `output` 展开为定义里的 `base` 物品 ID 加完整组件。
+- 战利品表 `minecraft:item` 的 `name` 命中定义时改为 `base`，并在 `modifier` 最前面插入 `minecraft:set_components`；`minecraft:tag` 的单字符串 `items` 转换为物品条目。
+- 产出引用未知定义、JSON 结构不合法、定义字段不合法或定义引用出现在不支持的位置时，构建失败并输出文件路径。
+- 改写后的文件使用两空格缩进，键按字母序输出；没有改写的文件保持原始字节。
+
+例如配方：
+
+```json
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": ["#mypack:quest_note", "minecraft:ink_sac"],
+  "result": "#mypack:quest_note"
+}
+```
+
+构建后可以用下面的命令查看展开结果：
+
+```bash
+unzip -p build/data.zip data/mypack/recipe/quest_note.json
+```
+
+展开后的原料是 `fabric:custom_data`，按 `base` 与 `custom_data` 里的 `storyteller:item` 标记匹配；产出是 `minecraft:paper` 加上定义里的组件、`item_model` 与标记。`stc lint` 与 `stc fmt` 不执行数据包处理管道。
+
 ## 日志
 
 `stc` 把运行日志写到标准错误，诊断与格式化结果仍写到标准输出，方便编辑器与脚本解析。

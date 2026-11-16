@@ -156,11 +156,13 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 `DataComponentPatch.CODEC` 与原版战利品表 `minecraft:set_components` 使用同一个 codec，因此 `components` 直接使用 JSON 对象。加载阶段校验 JSON 结构、`base`、component 键与重复 ID；component 的值可能引用动态注册表，完整解码在 `/st give` 时用 `RegistryOps` 完成，失败时命令直接报错。
 
-所有定义共用物品类型 `storyteller:custom_item`。构造物品时先复制 `base` 的 component，再叠加定义补丁，写入 `item_model`，并在 `custom_data` 的 `storyteller:item` 键写入定义 ID。定义重载只影响之后给出的物品，已经存在的物品保留原 component。
+物品直接使用 `base` 对应的物品类型。构造物品时以 `base` 的默认 component 为底，叠加定义补丁，写入 `item_model`，并在 `custom_data` 的 `storyteller:item` 键写入定义 ID。定义重载只影响之后给出的物品，已经存在的物品保留原 component。
 
 `/st give <目标> <物品> [数量]` 需要游戏管理员权限，使用原版实体选择器，按物品最大堆叠数拆分，放不下的部分掉落在玩家附近。物品定义 ID 补全由 `CustomItemArgument` 提供。
 
 模组注册六个交互命令组件：`storyteller:use`、`storyteller:use_on_block`、`storyteller:use_on_entity`、`storyteller:attack_entity`、`storyteller:attack_block`、`storyteller:consume`。值都是 `ItemAction`，字段为 `commands` 与 `cancel`。`commands` 按分号拆分，`\;` 表示字面分号，空字符串不运行命令；`cancel` 默认 `false`，为 `true` 时命令执行后阻止对应原版交互。`ItemInteractionEvents` 注册五个 Fabric 回调，并在 `TriggerEvents` 与 `CharacterEvents` 之前构造；`cancel` 为 `true` 时返回 `SUCCESS`，会停止后续监听器。`consume` 由 `LivingEntityCompleteUsingItemMixin` 在 `LivingEntity.completeUsingItem` 的 HEAD 触发，通过静态 `ItemConsumeEvent` 通知 `ItemInteractionEvents`；返回 `true` 时调用 `stopUsingItem()` 并取消原版方法，物品不会被消耗。命令通过 `CommandExecutor.run(player, "@s", commands)` 执行，与触发实体一致。
+
+配方与战利品表通过 `#<定义ID>` 引用自定义物品，由 `stc build` 的 `itemrewrite` pass 展开。配方原料改写为 Fabric 的 `fabric:custom_data` 原料，按 `base` 与 `custom_data` 里的 `storyteller:item` 标记匹配；备选数组改写为 `fabric:any`。配方 `result` 与战利品表物品条目改写为 `base` 物品 ID 加完整组件补丁；战利品表 `minecraft:item` 条目在 `modifier` 最前面插入 `minecraft:set_components`，`minecraft:tag` 条目转换为其引用的物品条目。产出引用未知定义会让构建失败。
 
 ## Mixin 配置
 

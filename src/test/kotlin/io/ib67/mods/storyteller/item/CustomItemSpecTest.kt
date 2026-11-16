@@ -20,8 +20,6 @@ import org.junit.jupiter.api.Test
 
 class CustomItemSpecTest {
 
-    private val paper = BuiltInRegistries.ITEM.wrapAsHolder(Items.PAPER)
-
     companion object {
         @JvmStatic
         @BeforeAll
@@ -62,9 +60,9 @@ class CustomItemSpecTest {
             components = """{"minecraft:item_name":{"text":"Elder Staff"},"minecraft:rarity":"epic"}""",
         )
 
-        val stack = spec.createStack(paper, 1, JsonOps.INSTANCE)
+        val stack = spec.createStack(1, JsonOps.INSTANCE)
 
-        assertEquals(Items.PAPER, stack.item)
+        assertEquals(Items.IRON_SWORD, stack.item)
         assertEquals(1, stack.maxStackSize)
         assertTrue(stack.has(DataComponents.MAX_DAMAGE))
         assertEquals(Rarity.EPIC, stack.get(DataComponents.RARITY))
@@ -80,8 +78,9 @@ class CustomItemSpecTest {
             components = """{"!minecraft:max_damage":{},"minecraft:max_stack_size":3}""",
         )
 
-        val stack = spec.createStack(paper, 1, JsonOps.INSTANCE)
+        val stack = spec.createStack(1, JsonOps.INSTANCE)
 
+        assertEquals(Items.IRON_SWORD, stack.item)
         assertFalse(stack.has(DataComponents.MAX_DAMAGE))
         assertEquals(3, stack.maxStackSize)
         assertEquals(Identifier.parse("test:plain"), stack.get(DataComponents.ITEM_MODEL))
@@ -95,10 +94,11 @@ class CustomItemSpecTest {
             components = """{"minecraft:custom_data":{"quest":"elder"}}""",
         )
 
-        val stack = spec.createStack(paper, 1, JsonOps.INSTANCE)
+        val stack = spec.createStack(1, JsonOps.INSTANCE)
         val tag = stack.get(DataComponents.CUSTOM_DATA)!!.copyTag()
 
-        assertEquals("test:item", tag.getString(CustomItem.DEFINITION_KEY).orElse(null))
+        assertEquals(Items.PAPER, stack.item)
+        assertEquals("test:item", tag.getString(CustomItemSpec.DEFINITION_KEY).orElse(null))
         assertEquals("elder", tag.getString("quest").orElse(null))
     }
 
@@ -111,7 +111,7 @@ class CustomItemSpecTest {
         )
 
         val error = assertThrows(IllegalArgumentException::class.java) {
-            spec.createStack(paper, 1, JsonOps.INSTANCE)
+            spec.createStack(1, JsonOps.INSTANCE)
         }
 
         assertTrue(error.message!!.contains("test:item"))
@@ -126,7 +126,7 @@ class CustomItemSpecTest {
         )
 
         assertThrows(IllegalArgumentException::class.java) {
-            spec.createStack(paper, 1, JsonOps.INSTANCE)
+            spec.createStack(1, JsonOps.INSTANCE)
         }
     }
 

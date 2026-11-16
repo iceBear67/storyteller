@@ -49,13 +49,32 @@ npm test
 
 - `stc lsp`：通过标准输入输出运行语言服务器。
 - `stc lint [--data <目录>] [workspace]`：检查数据包目录下全部 `<命名空间>/dialog/` 中的 `.txt` 脚本，并解析 `goto`、`expect` 的跨文件引用。
-- `stc build [--assets <目录>] [--data <目录>] [workspace]`：读取工作区 `pack.mcmeta`，生成 `build/assets.zip` 与 `build/data.zip`。`pack.description` 由两个包共用，`pack.resourcepack` 与 `pack.datapack` 分别写入资源包与数据包的元数据。`--assets` 与 `--data` 覆盖源目录，相对当前目录解析，分别优先于 `pack.assetsDirectory` 与 `pack.dataDirectory`；`--watch` 监视覆盖后的目录。
+- `stc build [--assets <目录>] [--data <目录>] [workspace]`：读取工作区 `pack.mcmeta`，生成 `build/assets.zip` 与 `build/data.zip`。写出数据包之前执行数据包处理管道。`pack.description` 由两个包共用，`pack.resourcepack` 与 `pack.datapack` 分别写入资源包与数据包的元数据。`--assets` 与 `--data` 覆盖源目录，相对当前目录解析，分别优先于 `pack.assetsDirectory` 与 `pack.dataDirectory`；`--watch` 监视覆盖后的目录。
 - `stc build --world <存档目录> [workspace]`：把两个包以目录形式部署到存档的 `datapacks/` 与 `resourcepacks/`。存档目录是 `<Minecraft 根目录>/saves/<世界名称>`，Minecraft 根目录由它的位置反推。
 - `stc build --watch`：在首次构建后继续运行，文件变化后重新构建。未传 `--world` 时读取 `build.watch.outputWorldDir`，没有这个键时继续生成压缩包。
 - `stc fmt [path]`：格式化文件或目录下的 `.txt` 脚本，路径指向工作区时使用 `pack.dataDirectory`。
 - `stc fmt -`：从标准输入读取并输出格式化结果，VS Code 扩展通过它注册文档格式化。
 
 `stc` 的运行日志经 `internal/logging` 写到标准错误，每行包含时间、级别、来源与消息；全局选项 `--log-theme`、`--color` 与 `--verbose` 分别控制配色、着色与调试消息，`lint` 诊断与 `fmt` 结果保持写标准输出。
+
+## 数据包处理管道
+
+`stc build` 在写出数据包之前把源目录加载为 `internal/datapack` 的虚拟包，并按顺序执行 pass。`datapack.Pack` 记录源目录文件、pass 的改写、新增与删除；`Paths` 返回最终文件集合，`Read` 按需读取磁盘内容或内存中的改写结果。写入阶段逐个文件写出，没有改写的文件保持原始字节，文件权限与修改时间来自源文件。
+
+pass 实现 `datapack.Pass`，`Apply` 接收 `*datapack.Pack`，可以读取、改写、新增与删除文件。`datapack.NewPipeline` 按构造顺序执行 pass，错误信息带 pass 名称。
+
+当前唯一的 pass 是 `internal/itemrewrite`：
+
+- 读取 `data/<命名空间>/item/**/*.json` 中的物品定义，校验字段与组件键。
+- 改写 `data/<命名空间>/recipe/**/*.json` 与 `data/<命名空间>/loot_table/**/*.json`。
+- 配方原料的 `#<定义ID>` 改写为 Fabric 的 `fabric:custom_data` 原料；备选数组改写为 `fabric:any`。
+- 配方 `result` 与 `minecraft:brewing` 的 `output` 展开为 `base` 物品 ID 加完整组件。
+- 战利品表 `minecraft:item` 的 `name` 命中定义时改为 `base`，并在 `modifier` 最前面插入 `minecraft:set_components`；`minecraft:tag` 的单字符串 `items` 转换为物品条目。
+- 配方产出、战利品表物品条目引用未知定义，JSON 结构不合法，定义字段不合法，或定义引用出现在不支持的位置时，构建失败并输出文件路径与字段位置。
+- 改写后的文件使用两空格缩进，键按字母序输出，文件末尾保留换行；没有改写的文件按原始字节复制。
+- `--watch` 每次重建都会重新加载定义并重新执行 pass。
+
+`stc lint` 与 `stc fmt` 不执行数据包处理管道。
 
 ## VS Code 扩展
 

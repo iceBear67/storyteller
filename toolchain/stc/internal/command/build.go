@@ -4,14 +4,14 @@ import (
 	"archive/zip"
 	"encoding/json"
 	"fmt"
-	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"io.ib67.mods.storyteller/toolchain/internal/datapack"
+	"io.ib67.mods.storyteller/toolchain/internal/itemrewrite"
 	"io.ib67.mods.storyteller/toolchain/internal/workspace"
 )
 
@@ -121,23 +121,34 @@ func buildWorkspace(options buildOptions) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	packs := []struct {
-		name     string
-		prefix   string
-		source   string
-		metadata map[string]json.RawMessage
-	}{
-		{"assets.zip", "assets", assetsDir, current.Pack.Resourcepack},
-		{"data.zip", "data", dataDir, current.Pack.Datapack},
-	}
-	for _, pack := range packs {
-		info, err := os.Stat(pack.source)
+	for _, directory := range []string{assetsDir, dataDir} {
+		info, err := os.Stat(directory)
 		if err != nil {
 			return nil, err
 		}
 		if !info.IsDir() {
-			return nil, fmt.Errorf("%s is not a directory", pack.source)
+			return nil, fmt.Errorf("%s is not a directory", directory)
 		}
+	}
+	assets, err := datapack.Load(assetsDir)
+	if err != nil {
+		return nil, err
+	}
+	data, err := datapack.Load(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	if err := datapack.NewPipeline(itemrewrite.New()).Run(data); err != nil {
+		return nil, err
+	}
+	packs := []struct {
+		name     string
+		prefix   string
+		files    *datapack.Pack
+		metadata map[string]json.RawMessage
+	}{
+		{"assets.zip", "assets", assets, current.Pack.Resourcepack},
+		{"data.zip", "data", data, current.Pack.Datapack},
 	}
 	if worldDir == "" {
 		buildDir := filepath.Join(current.Root, "build")
@@ -145,9 +156,9 @@ func buildWorkspace(options buildOptions) ([]string, error) {
 			return nil, err
 		}
 		outputs := make([]string, 0, len(packs))
-		for _, pack := range packs {
-			destination := filepath.Join(buildDir, pack.name)
-			if err := writeArchive(destination, pack.source, pack.prefix, current.Pack.Description, pack.metadata); err != nil {
+		for _, item := range packs {
+			destination := filepath.Join(buildDir, item.name)
+			if err := writeArchive(destination, item.prefix, current.Pack.Description, item.metadata, item.files); err != nil {
 				return nil, err
 			}
 			outputs = append(outputs, destination)
@@ -157,26 +168,26 @@ func buildWorkspace(options buildOptions) ([]string, error) {
 	minecraftRoot := filepath.Dir(filepath.Dir(worldDir))
 	targets := []struct {
 		destination string
-		source      string
 		prefix      string
+		files       *datapack.Pack
 		metadata    map[string]json.RawMessage
 	}{
 		{
 			filepath.Join(minecraftRoot, "resourcepacks", options.packName),
-			assetsDir,
 			"assets",
+			assets,
 			current.Pack.Resourcepack,
 		},
 		{
 			filepath.Join(worldDir, "datapacks", options.packName),
-			dataDir,
 			"data",
+			data,
 			current.Pack.Datapack,
 		},
 	}
 	outputs := make([]string, 0, len(targets))
 	for _, target := range targets {
-		if err := writePackDirectory(target.destination, target.source, target.prefix, current.Pack.Description, target.metadata); err != nil {
+		if err := writePackDirectory(target.destination, target.prefix, current.Pack.Description, target.metadata, target.files); err != nil {
 			return nil, err
 		}
 		outputs = append(outputs, target.destination)
@@ -191,7 +202,7 @@ func resolveSourceDirectory(defaultDir, override string) (string, error) {
 	return filepath.Abs(override)
 }
 
-func writeArchive(destination, source, prefix string, description json.RawMessage, metadata map[string]json.RawMessage) (err error) {
+func writeArchive(destination, prefix string, description json.RawMessage, metadata map[string]json.RawMessage, files *datapack.Pack) (err error) {
 	file, err := os.Create(destination)
 	if err != nil {
 		return err
@@ -217,46 +228,7 @@ func writeArchive(destination, source, prefix string, description json.RawMessag
 	if _, err := metaWriter.Write(encoded); err != nil {
 		return err
 	}
-	err = filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		if !info.Mode().IsRegular() {
-			return nil
-		}
-		relative, err := filepath.Rel(source, path)
-		if err != nil {
-			return err
-		}
-		header, err := zip.FileInfoHeader(info)
-		if err != nil {
-			return err
-		}
-		header.Name = prefix + "/" + filepath.ToSlash(relative)
-		header.Method = zip.Deflate
-		entryWriter, err := writer.CreateHeader(header)
-		if err != nil {
-			return err
-		}
-		input, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		_, copyErr := io.Copy(entryWriter, input)
-		closeErr := input.Close()
-		if copyErr != nil {
-			return copyErr
-		}
-		return closeErr
-	})
-	if err != nil {
+	if err := writeArchiveFiles(writer, prefix, files); err != nil {
 		return err
 	}
 	if err := writer.Close(); err != nil {
@@ -265,7 +237,27 @@ func writeArchive(destination, source, prefix string, description json.RawMessag
 	return file.Close()
 }
 
-func writePackDirectory(destination, source, prefix string, description json.RawMessage, metadata map[string]json.RawMessage) error {
+func writeArchiveFiles(writer *zip.Writer, prefix string, files *datapack.Pack) error {
+	for _, name := range files.Paths() {
+		content, err := files.Read(name)
+		if err != nil {
+			return err
+		}
+		header := &zip.FileHeader{Name: prefix + "/" + name, Method: zip.Deflate}
+		header.Modified = files.ModTime(name)
+		header.SetMode(files.Mode(name).Perm())
+		entryWriter, err := writer.CreateHeader(header)
+		if err != nil {
+			return err
+		}
+		if _, err := entryWriter.Write(content); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writePackDirectory(destination, prefix string, description json.RawMessage, metadata map[string]json.RawMessage, files *datapack.Pack) error {
 	if err := os.MkdirAll(destination, 0o755); err != nil {
 		return err
 	}
@@ -282,52 +274,20 @@ func writePackDirectory(destination, source, prefix string, description json.Raw
 	if err := os.WriteFile(filepath.Join(destination, "pack.mcmeta"), encoded, 0o644); err != nil {
 		return err
 	}
-	return copyTree(source, filepath.Join(destination, prefix))
-}
-
-func copyTree(source, destination string) error {
-	return filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		relative, err := filepath.Rel(source, path)
+	for _, name := range files.Paths() {
+		content, err := files.Read(name)
 		if err != nil {
 			return err
 		}
-		target := filepath.Join(destination, relative)
-		if entry.IsDir() {
-			return os.MkdirAll(target, 0o755)
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		if !info.Mode().IsRegular() {
-			return nil
-		}
+		target := filepath.Join(destination, prefix, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
-		input, err := os.Open(path)
-		if err != nil {
+		if err := os.WriteFile(target, content, files.Mode(name).Perm()); err != nil {
 			return err
 		}
-		output, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, info.Mode().Perm())
-		if err != nil {
-			input.Close()
-			return err
-		}
-		_, copyErr := io.Copy(output, input)
-		closeOutputErr := output.Close()
-		closeInputErr := input.Close()
-		if copyErr != nil {
-			return copyErr
-		}
-		if closeOutputErr != nil {
-			return closeOutputErr
-		}
-		return closeInputErr
-	})
+	}
+	return nil
 }
 
 func encodePackMetadata(description json.RawMessage, metadata map[string]json.RawMessage) ([]byte, error) {

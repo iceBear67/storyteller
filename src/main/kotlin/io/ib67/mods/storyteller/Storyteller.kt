@@ -25,7 +25,6 @@ import io.ib67.mods.storyteller.entity.CharacterEvents
 import io.ib67.mods.storyteller.entity.CollisionTrigger
 import io.ib67.mods.storyteller.entity.InteractTrigger
 import io.ib67.mods.storyteller.entity.TriggerEvents
-import io.ib67.mods.storyteller.item.CustomItem
 import io.ib67.mods.storyteller.item.CustomItemRegistry
 import io.ib67.mods.storyteller.item.ItemInteractionComponents
 import io.ib67.mods.storyteller.item.ItemInteractionEvents
@@ -63,7 +62,6 @@ import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.MobCategory
-import net.minecraft.world.item.Item
 import org.slf4j.LoggerFactory
 
 internal val LOGGER = LoggerFactory.getLogger("storyteller")
@@ -163,11 +161,6 @@ class Storyteller : ModInitializer {
         FabricDefaultAttributeRegistry.register(type, Mob.createMobAttributes())
     }
 
-    private fun registerCustomItem() {
-        val key = ResourceKey.create(Registries.ITEM, CustomItem.ID)
-        Registry.register(BuiltInRegistries.ITEM, key, CustomItem(Item.Properties().setId(key)))
-    }
-
     private fun <T : Entity> registerEntity(
         id: String,
         width: Float,
@@ -187,7 +180,6 @@ class Storyteller : ModInitializer {
     override fun onInitialize() {
         registerTriggerEntities()
         registerCharacterEntity()
-        registerCustomItem()
         PayloadTypeRegistry.clientboundPlay().register(DebugStatePayload.TYPE, DebugStatePayload.CODEC)
         ArgumentTypeRegistry.registerArgumentType(
             Identifier.fromNamespaceAndPath("storyteller", "dialog_ref"),
