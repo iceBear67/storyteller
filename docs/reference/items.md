@@ -55,6 +55,58 @@
 
 `base` 的默认 component 会一起复制。用 `minecraft:iron_sword` 作 `base` 时物品自带耐久与攻击属性；在 `minecraft:paper` 上添加 `max_damage` 时，需要同时把 `max_stack_size` 设为 1，否则物品在给出时会被拒绝。
 
+## 交互命令
+
+模组注册六个组件，让物品在交互时运行命令：
+
+| 组件 | 触发时机 |
+| --- | --- |
+| `storyteller:use` | 右键使用物品 |
+| `storyteller:use_on_block` | 右键方块 |
+| `storyteller:use_on_entity` | 右键实体 |
+| `storyteller:attack_entity` | 左键攻击实体 |
+| `storyteller:attack_block` | 左键开始破坏方块 |
+| `storyteller:consume` | 吃或喝完成 |
+
+六个组件的值都是同一个对象：
+
+```json
+{
+  "commands": "say used; st goto quest:start",
+  "cancel": true
+}
+```
+
+- `commands`：必填，字符串。按分号拆分，`\;` 表示字面分号，空字符串表示不运行命令。
+- `cancel`：可选，默认 `false`。`true` 时命令执行后阻止对应的原版交互；`false` 时继续原版交互。
+
+完整定义示例：
+
+```json
+{
+  "base": "minecraft:apple",
+  "model": "mypack:quest_apple",
+  "components": {
+    "storyteller:use": {
+      "commands": "say you reach for the apple",
+      "cancel": false
+    },
+    "storyteller:consume": {
+      "commands": "state add global apples 1; st goto quest:after_apple",
+      "cancel": false
+    }
+  }
+}
+```
+
+命令以执行玩家为来源、管理员权限、`@s` 选择器运行，与触发实体一致：`;` 分隔多条命令，`\;` 是字面分号，裸写的 `st`/`state` 命令自动补前缀。目标实体与方块位置不会自动传给命令；需要时在命令里使用原版选择器与 `execute`。
+
+`use` 在开始使用物品时触发；`consume` 在使用完成时触发。吃一个食物会先触发 `use`，吃完后再触发 `consume`。一次右键可能先触发 `use_on_block`，随后触发 `use`，取决于原版的路由；只需要一种时只写对应组件。
+
+`attack_block` 在生存模式下每次开始破坏方块触发一次；创造模式按住左键时客户端会重复发送开始破坏，命令也会重复运行。
+
+`consume` 的 `cancel` 为 `true` 时，物品不会被消耗，食物或药水效果也不会应用。
+
 ## 加载与报错
 
 - 加载阶段检查 JSON 结构、`base` 是否存在、`base` 是否为 `minecraft:air`、component 键是否存在、component 是否可持久化，以及 ID 是否重复。

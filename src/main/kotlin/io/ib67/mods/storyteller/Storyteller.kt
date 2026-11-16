@@ -27,6 +27,8 @@ import io.ib67.mods.storyteller.entity.InteractTrigger
 import io.ib67.mods.storyteller.entity.TriggerEvents
 import io.ib67.mods.storyteller.item.CustomItem
 import io.ib67.mods.storyteller.item.CustomItemRegistry
+import io.ib67.mods.storyteller.item.ItemInteractionComponents
+import io.ib67.mods.storyteller.item.ItemInteractionEvents
 import io.ib67.mods.storyteller.net.DebugStateBroadcaster
 import io.ib67.mods.storyteller.net.DebugStatePayload
 import io.ib67.mods.storyteller.npc.NpcRegistry
@@ -39,10 +41,13 @@ import net.fabricmc.fabric.api.command.v2.ArgumentTypeRegistry
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback
 import net.fabricmc.fabric.api.event.player.BlockEvents
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents
+import net.fabricmc.fabric.api.event.player.UseBlockCallback
 import net.fabricmc.fabric.api.event.player.UseEntityCallback
+import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.fabricmc.fabric.api.`object`.builder.v1.entity.FabricDefaultAttributeRegistry
@@ -80,6 +85,7 @@ class Storyteller : ModInitializer {
     private val scriptFunctions = ScriptFunctionRegistry()
     private val scriptRunner = ScriptFunctionRunner()
     private val commandExecutor = CommandExecutor()
+    private val interactionComponents = ItemInteractionComponents.register()
     private val actionTickEvent = ActionTickEvent()
     private val actionRenderer: ActionRenderer = NpcDialogueTextRenderer(npcRegistry)
     private val debugActionRenderer = DebugActionRenderer(actionRenderer)
@@ -103,6 +109,15 @@ class Storyteller : ModInitializer {
             dialogScripts,
             actionTickEvent,
             ServerTickEvents.END_SERVER_TICK,
+        )
+        ItemInteractionEvents(
+            interactionComponents,
+            commandExecutor,
+            UseItemCallback.EVENT,
+            UseBlockCallback.EVENT,
+            UseEntityCallback.EVENT,
+            AttackEntityCallback.EVENT,
+            AttackBlockCallback.EVENT,
         )
         TriggerEvents(
             commandExecutor,

@@ -160,6 +160,8 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 
 `/st give <目标> <物品> [数量]` 需要游戏管理员权限，使用原版实体选择器，按物品最大堆叠数拆分，放不下的部分掉落在玩家附近。物品定义 ID 补全由 `CustomItemArgument` 提供。
 
+模组注册六个交互命令组件：`storyteller:use`、`storyteller:use_on_block`、`storyteller:use_on_entity`、`storyteller:attack_entity`、`storyteller:attack_block`、`storyteller:consume`。值都是 `ItemAction`，字段为 `commands` 与 `cancel`。`commands` 按分号拆分，`\;` 表示字面分号，空字符串不运行命令；`cancel` 默认 `false`，为 `true` 时命令执行后阻止对应原版交互。`ItemInteractionEvents` 注册五个 Fabric 回调，并在 `TriggerEvents` 与 `CharacterEvents` 之前构造；`cancel` 为 `true` 时返回 `SUCCESS`，会停止后续监听器。`consume` 由 `LivingEntityCompleteUsingItemMixin` 在 `LivingEntity.completeUsingItem` 的 HEAD 触发，通过静态 `ItemConsumeEvent` 通知 `ItemInteractionEvents`；返回 `true` 时调用 `stopUsingItem()` 并取消原版方法，物品不会被消耗。命令通过 `CommandExecutor.run(player, "@s", commands)` 执行，与触发实体一致。
+
 ## Mixin 配置
 
 - 通用 Mixin：`src/main/resources/storyteller.mixins.json`，包名为 `io.ib67.mods.storyteller.mixin`，类登记在 `mixins` 数组。

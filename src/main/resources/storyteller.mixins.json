@@ -4,6 +4,7 @@
   "package": "io.ib67.mods.storyteller.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "LivingEntityCompleteUsingItemMixin"
   ],
   "injectors": {
     "defaultRequire": 1
