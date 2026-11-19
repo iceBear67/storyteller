@@ -9,7 +9,8 @@ import io.ib67.mods.storyteller.dialog.CommandTokenRegistry
 import io.ib67.mods.storyteller.dialog.runner.CommandExecutor
 import io.ib67.mods.storyteller.state.StateManager
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
-import net.fabricmc.fabric.api.event.Event
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.listenFabric
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.network.chat.Component
@@ -19,11 +20,11 @@ private val USED_TOKEN_ERROR = SimpleCommandExceptionType(Component.literal("Act
 class ActionCommands(
     private val commandExecutor: CommandExecutor,
     private val stateManager: StateManager,
-    commandRegistration: Event<CommandRegistrationCallback>,
+    events: EventBus,
 ) {
 
     init {
-        commandRegistration.register { dispatcher, _, _ -> register(dispatcher) }
+        events.listenFabric(CommandRegistrationCallback { dispatcher, _, _ -> register(dispatcher) })
     }
 
     private fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {

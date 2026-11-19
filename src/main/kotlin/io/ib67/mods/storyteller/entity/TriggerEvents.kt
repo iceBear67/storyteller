@@ -1,10 +1,12 @@
 package io.ib67.mods.storyteller.entity
 
-import io.ib67.mods.storyteller.DebugToggleEvent
+import io.ib67.mods.storyteller.DebugToggled
 import io.ib67.mods.storyteller.commands.formatStateDump
 import io.ib67.mods.storyteller.dialog.CommandCall
 import io.ib67.mods.storyteller.dialog.runner.CommandExecutor
-import net.fabricmc.fabric.api.event.Event
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.listen
+import io.ib67.mods.storyteller.event.listenFabric
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback
 import net.fabricmc.fabric.api.event.player.BlockEvents
@@ -31,23 +33,18 @@ import net.minecraft.world.phys.EntityHitResult
 
 class TriggerEvents(
     private val commandExecutor: CommandExecutor,
-    debugToggle: DebugToggleEvent,
-    serverStarted: Event<ServerLifecycleEvents.ServerStarted>,
-    useEntity: Event<UseEntityCallback>,
-    attackEntity: Event<AttackEntityCallback>,
-    blockBreak: Event<PlayerBlockBreakEvents.After>,
-    useItemOn: Event<BlockEvents.UseItemOnCallback>,
+    events: EventBus,
 ) {
 
     private var server: MinecraftServer? = null
 
     init {
-        serverStarted.register { server = it }
-        debugToggle.register(::onDebugToggle)
-        useEntity.register(::onUseEntity)
-        attackEntity.register(::onAttackEntity)
-        blockBreak.register(::onBlockBreak)
-        useItemOn.register(::onUseItemOn)
+        events.listenFabric(ServerLifecycleEvents.ServerStarted { server = it })
+        events.listen<DebugToggled> { onDebugToggle(it.enabled) }
+        events.listenFabric(UseEntityCallback(::onUseEntity))
+        events.listenFabric(AttackEntityCallback(::onAttackEntity))
+        events.listenFabric(PlayerBlockBreakEvents.After(::onBlockBreak))
+        events.listenFabric(BlockEvents.UseItemOnCallback(::onUseItemOn))
     }
 
     private fun onUseEntity(

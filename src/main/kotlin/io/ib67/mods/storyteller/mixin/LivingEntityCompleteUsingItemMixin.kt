@@ -1,6 +1,8 @@
 package io.ib67.mods.storyteller.mixin
 
 import io.ib67.mods.storyteller.item.ItemConsumeEvent
+import io.ib67.mods.storyteller.Storyteller
+import io.ib67.mods.storyteller.event.publish
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.LivingEntity
 import org.spongepowered.asm.mixin.Mixin
@@ -21,7 +23,9 @@ abstract class LivingEntityCompleteUsingItemMixin {
         val stack = entity.useItem
         if (stack.isEmpty) return
         if (stack != entity.getItemInHand(entity.usedItemHand)) return
-        if (ItemConsumeEvent.EVENT.invoker().onConsume(entity, stack)) {
+        val event = ItemConsumeEvent(entity, stack)
+        Storyteller.events.publish(event)
+        if (event.cancelled) {
             entity.stopUsingItem()
             callback.cancel()
         }

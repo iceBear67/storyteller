@@ -1,6 +1,8 @@
 package io.ib67.mods.storyteller
 
 import io.ib67.mods.storyteller.KnownKeys.DIALOG_INTERVAL_TICKS
+import io.ib67.kiwi.event.HierarchyEventBus
+import io.ib67.mods.storyteller.event.publish
 import io.ib67.mods.storyteller.state.installInternalStateGuards
 import io.ib67.mods.storyteller.util.EventPublishingMap
 import io.ib67.mods.storyteller.util.TypedKey
@@ -12,8 +14,8 @@ import org.junit.jupiter.api.Test
 
 class InternalStateListenersTest {
 
-    private val changes = mapChangeEvent<String, Any>()
-    private val state = TypedKeyMap(EventPublishingMap(changes))
+    private val changes = HierarchyEventBus()
+    private val state = TypedKeyMap(EventPublishingMap(changes::publish))
 
     init {
         installInternalStateGuards(changes) { state }

@@ -16,7 +16,9 @@ import io.ib67.mods.storyteller.dialog.runner.CommandExecutor
 import io.ib67.mods.storyteller.dialog.runner.ConditionEvaluationException
 import io.ib67.mods.storyteller.dialog.runner.ConditionEvaluator
 import io.ib67.mods.storyteller.state.StateManager
-import net.fabricmc.fabric.api.event.Event
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.listenFabric
+import io.ib67.mods.storyteller.event.publish
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
@@ -29,12 +31,11 @@ class DialogSessionRunner(
     private val stateManager: StateManager,
     private val director: DialogDirector,
     private val dialogScripts: DialogScriptRegistry,
-    private val actionTickEvent: ActionTickEvent,
-    serverTick: Event<ServerTickEvents.EndTick>,
+    private val events: EventBus,
 ) {
 
     init {
-        serverTick.register(::tick)
+        events.listenFabric(ServerTickEvents.EndTick(::tick))
     }
 
     private fun tick(server: MinecraftServer) {
@@ -87,7 +88,7 @@ class DialogSessionRunner(
                     director.recordPoppedCommand(player, frame, token)
                 }
             }
-            actionTickEvent.fire(ActionTickContext(player, frame, action, ticksSinceAction))
+            events.publish(ActionTickContext(player, frame, action, ticksSinceAction))
             return when (action) {
                 is DialogueAction -> tickDialogue(action, ticksSinceAction)
                 is CommandAction -> tickCommand(player, action, ticksSinceAction)

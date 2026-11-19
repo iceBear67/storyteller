@@ -1,5 +1,7 @@
 package io.ib67.mods.storyteller.dialog
 
+import io.ib67.mods.storyteller.event.listen
+
 import io.ib67.mods.storyteller.settings.StorytellerSettings
 import io.ib67.mods.storyteller.settings.StorytellerSettingsRegistry
 import java.nio.charset.StandardCharsets
@@ -278,7 +280,7 @@ class DialogScriptRegistryTest {
             withManager(root) { manager ->
                 var previous: String? = null
                 var current: String? = null
-                registry.reloadEvent.register { previousChecksum, currentChecksum ->
+                registry.events.listen<DialogScriptReloadEvent> { (previousChecksum, currentChecksum) ->
                     previous = previousChecksum
                     current = currentChecksum
                 }

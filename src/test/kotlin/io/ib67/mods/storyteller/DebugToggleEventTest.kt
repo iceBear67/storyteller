@@ -1,5 +1,8 @@
 package io.ib67.mods.storyteller
 
+import io.ib67.kiwi.event.HierarchyEventBus
+import io.ib67.mods.storyteller.event.listen
+
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -9,9 +12,10 @@ class DebugToggleEventTest {
 
     @Test
     fun `toggle notifies listeners with the new state`() {
-        val event = DebugToggleEvent()
+        val events = HierarchyEventBus()
+        val event = DebugToggleEvent(events)
         val states = mutableListOf<Boolean>()
-        event.register { states += it }
+        events.listen<DebugToggled> { states += it.enabled }
         assertFalse(event.enabled)
         event.toggle()
         assertTrue(event.enabled)

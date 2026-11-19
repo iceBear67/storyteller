@@ -2,14 +2,15 @@ package io.ib67.mods.storyteller.state
 
 import io.ib67.mods.storyteller.dialog.DialogScriptRegistry
 import io.ib67.mods.storyteller.util.EventPublishingMap
-import io.ib67.mods.storyteller.util.MapChangeListener
+import io.ib67.mods.storyteller.dialog.DialogScriptReloadEvent
+import io.ib67.mods.storyteller.event.listen
+import io.ib67.mods.storyteller.event.listenFabric
+import io.ib67.mods.storyteller.event.publish
 import io.ib67.mods.storyteller.util.TypedKeyMap
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
-import net.fabricmc.fabric.api.event.Event
-import net.fabricmc.fabric.api.event.EventFactory
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.BeforeSave
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStarted
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStopping
@@ -25,11 +26,6 @@ private const val PLAYER_DIRECTORY = "players"
 private const val GLOBAL_FILE = "global.nbt"
 
 class StateManager(
-    serverStarted: Event<ServerStarted>,
-    beforeSave: Event<BeforeSave>,
-    serverStopping: Event<ServerStopping>,
-    playerJoin: Event<ServerPlayConnectionEvents.Join>,
-    playerDisconnect: Event<ServerPlayConnectionEvents.Disconnect>,
     private val dialogScripts: DialogScriptRegistry,
 ) {
 
@@ -39,28 +35,21 @@ class StateManager(
 
     private lateinit var globalFile: Path
 
-    internal val globalChanges: Event<MapChangeListener<String, Any>> =
-        EventFactory.createArrayBacked(MapChangeListener::class.java) { listeners ->
-            MapChangeListener { event ->
-                for (listener in listeners) {
-                    listener.onChanged(event)
-                }
-            }
-        }
+    private val events = dialogScripts.events
 
-    var globalState: TypedKeyMap = TypedKeyMap(EventPublishingMap(globalChanges))
+    var globalState: TypedKeyMap = TypedKeyMap(EventPublishingMap(events::publish))
         private set
 
     var checkCommandScope: Boolean = true
 
     init {
-        installInternalStateGuards(globalChanges) { globalState }
-        serverStarted.register(::onServerStarted)
-        beforeSave.register { _, _, _ -> saveDirty() }
-        serverStopping.register { saveDirty() }
-        playerJoin.register { listener, _, _ -> onJoin(listener.player) }
-        playerDisconnect.register { listener, _ -> onLeave(listener.player) }
-        dialogScripts.reloadEvent.register { previous, current -> onDialogScriptsReloaded(previous, current) }
+        installInternalStateGuards(events) { globalState }
+        events.listenFabric(ServerStarted(::onServerStarted))
+        events.listenFabric(BeforeSave { _, _, _ -> saveDirty() })
+        events.listenFabric(ServerStopping { saveDirty() })
+        events.listenFabric(ServerPlayConnectionEvents.Join { listener, _, _ -> onJoin(listener.player) })
+        events.listenFabric(ServerPlayConnectionEvents.Disconnect { listener, _ -> onLeave(listener.player) })
+        events.listen<DialogScriptReloadEvent> { onDialogScriptsReloaded(it.previousChecksum, it.currentChecksum) }
     }
 
     fun playerState(player: ServerPlayer): PlayerState =
@@ -74,7 +63,7 @@ class StateManager(
         globalFile = root.resolve(GLOBAL_FILE)
         Files.createDirectories(playerDirectory)
         playerStates.clear()
-        globalState = TypedKeyMap(EventPublishingMap(globalChanges))
+        globalState = TypedKeyMap(EventPublishingMap(events::publish))
         load(globalFile, globalState)
     }
 

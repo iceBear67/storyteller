@@ -15,9 +15,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.Optional
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
-import net.fabricmc.fabric.api.event.EventFactory
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
+import io.ib67.mods.storyteller.event.publishFabric
 import net.minecraft.ChatFormatting
 import net.minecraft.SharedConstants
 import net.minecraft.commands.CommandBuildContext
@@ -205,24 +203,15 @@ class StorytellerCommandsTest {
         debugToggle: DebugToggleEvent,
         state: StateManager = createStateManager(),
     ): CommandDispatcher<CommandSourceStack> {
-        val registration = EventFactory.createArrayBacked(CommandRegistrationCallback::class.java) { listeners ->
-            CommandRegistrationCallback { dispatcher, buildContext, selection ->
-                for (listener in listeners) {
-                    listener.register(dispatcher, buildContext, selection)
-                }
-            }
-        }
+        val registration = dialogScripts.events
         val director = DialogDirector(state, dialogScripts) { 20L }
         StorytellerCommands(debugToggle, state, director, registration)
         ScriptRunCommand(scriptFunctions, scriptRunner, state, registration)
         ScriptCommands(state, director, dialogScripts, ScriptConditionEvaluator(), registration)
         ActionCommands(CommandExecutor(), state, registration)
         val dispatcher = CommandDispatcher<CommandSourceStack>()
-        registration.invoker().register(
-            dispatcher,
-            CommandBuildContext.simple(RegistryAccess.EMPTY, FeatureFlagSet.of()),
-            Commands.CommandSelection.ALL,
-        )
+        val context = CommandBuildContext.simple(RegistryAccess.EMPTY, FeatureFlagSet.of())
+        registration.publishFabric<CommandRegistrationCallback> { it.register(dispatcher, context, Commands.CommandSelection.ALL) }
         return dispatcher
     }
 
@@ -380,32 +369,5 @@ class StorytellerCommandsTest {
         assertFalse(state.globalState.contains(TypedKey.of<Any>("huge")))
     }
 
-    private fun createStateManager(): StateManager {
-        val started = EventFactory.createArrayBacked(ServerLifecycleEvents.ServerStarted::class.java) { listeners ->
-            ServerLifecycleEvents.ServerStarted { server ->
-                listeners.forEach { it.onServerStarted(server) }
-            }
-        }
-        val beforeSave = EventFactory.createArrayBacked(ServerLifecycleEvents.BeforeSave::class.java) { listeners ->
-            ServerLifecycleEvents.BeforeSave { server, flush, force ->
-                listeners.forEach { it.onBeforeSave(server, flush, force) }
-            }
-        }
-        val stopping = EventFactory.createArrayBacked(ServerLifecycleEvents.ServerStopping::class.java) { listeners ->
-            ServerLifecycleEvents.ServerStopping { server ->
-                listeners.forEach { it.onServerStopping(server) }
-            }
-        }
-        val join = EventFactory.createArrayBacked(ServerPlayConnectionEvents.Join::class.java) { listeners ->
-            ServerPlayConnectionEvents.Join { listener, sender, server ->
-                listeners.forEach { it.onPlayReady(listener, sender, server) }
-            }
-        }
-        val disconnect = EventFactory.createArrayBacked(ServerPlayConnectionEvents.Disconnect::class.java) { listeners ->
-            ServerPlayConnectionEvents.Disconnect { listener, server ->
-                listeners.forEach { it.onPlayDisconnect(listener, server) }
-            }
-        }
-        return StateManager(started, beforeSave, stopping, join, disconnect, dialogScripts)
-    }
+    private fun createStateManager(): StateManager = StateManager(dialogScripts)
 }

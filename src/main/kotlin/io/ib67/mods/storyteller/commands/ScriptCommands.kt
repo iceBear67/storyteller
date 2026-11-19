@@ -22,7 +22,8 @@ import io.ib67.mods.storyteller.state.StateView
 import io.ib67.mods.storyteller.util.TypedKey
 import io.ib67.mods.storyteller.util.TypedKeyMap
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
-import net.fabricmc.fabric.api.event.Event
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.listenFabric
 import net.minecraft.ChatFormatting
 import java.util.concurrent.CompletableFuture
 import net.minecraft.commands.CommandSourceStack
@@ -34,11 +35,11 @@ class ScriptCommands(
     private val director: DialogDirector,
     private val dialogScripts: DialogScriptRegistry,
     private val conditionEvaluator: ConditionEvaluator,
-    commandRegistration: Event<CommandRegistrationCallback>,
+    events: EventBus,
 ) {
 
     init {
-        commandRegistration.register { dispatcher, _, _ -> register(dispatcher) }
+        events.listenFabric(CommandRegistrationCallback { dispatcher, _, _ -> register(dispatcher) })
     }
 
     private fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {

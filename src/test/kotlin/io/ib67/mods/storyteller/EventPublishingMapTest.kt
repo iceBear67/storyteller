@@ -11,9 +11,7 @@ import org.junit.jupiter.api.Test
 class EventPublishingMapTest {
 
     private val events = mutableListOf<MapChangeEvent<String, Any>>()
-    private val map = EventPublishingMap(
-        mapChangeEvent<String, Any>().apply { register { events += it } },
-    )
+    private val map = EventPublishingMap<String, Any>({ events += it })
 
     @Test
     fun `insert publishes a put event`() {
@@ -90,7 +88,7 @@ class EventPublishingMapTest {
     @Test
     fun `reads reflect the wrapped map`() {
         val delegate = linkedMapOf<String, Any>("key" to 1)
-        val observing = EventPublishingMap(mapChangeEvent(), delegate)
+        val observing = EventPublishingMap({ events += it }, delegate)
         assertEquals(1, observing["key"])
         assertEquals(setOf("key"), observing.keys)
         observing["other"] = 2

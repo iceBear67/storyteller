@@ -7,14 +7,15 @@ import java.net.MulticastSocket
 import java.net.NetworkInterface
 import java.net.StandardSocketOptions
 import java.nio.charset.StandardCharsets
-import net.fabricmc.fabric.api.event.Event
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.listenFabric
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.minecraft.SharedConstants
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.level.storage.LevelResource
 
 class WorldAnnouncementBroadcaster(
-    serverTick: Event<ServerTickEvents.EndTick>,
+    events: EventBus,
 ) {
 
     private var ticksUntilAnnouncement = 0
@@ -22,7 +23,7 @@ class WorldAnnouncementBroadcaster(
     private var socket: MulticastSocket? = null
 
     init {
-        serverTick.register(::onServerTick)
+        events.listenFabric(ServerTickEvents.EndTick(::onServerTick))
     }
 
     private fun onServerTick(server: MinecraftServer) {

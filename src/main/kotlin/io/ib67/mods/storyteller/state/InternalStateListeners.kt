@@ -2,26 +2,26 @@ package io.ib67.mods.storyteller.state
 
 import io.ib67.mods.storyteller.KnownKeys.DIALOG_INTERVAL_TICKS
 import io.ib67.mods.storyteller.util.MapChangeEvent
-import io.ib67.mods.storyteller.util.MapChangeListener
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.listen
 import io.ib67.mods.storyteller.util.TypedKeyMap
-import net.fabricmc.fabric.api.event.Event
 
 internal fun installInternalStateGuards(
-    changes: Event<MapChangeListener<String, Any>>,
+    events: EventBus,
     globalState: () -> TypedKeyMap,
 ) {
-    changes.register { event ->
+    events.listen<MapChangeEvent<String, Any>> { event ->
         if (event !is MapChangeEvent.Put<*, *> || event.key != DIALOG_INTERVAL_TICKS.name) {
-            return@register
+            return@listen
         }
-        val value = event.newValue ?: return@register
+        val value = event.newValue ?: return@listen
         if (value !is Number) {
             globalState().remove(DIALOG_INTERVAL_TICKS)
-            return@register
+            return@listen
         }
         val ticks = value.toLong().coerceAtLeast(0)
         if (value is Long && value == ticks) {
-            return@register
+            return@listen
         }
         globalState()[DIALOG_INTERVAL_TICKS] = ticks
     }

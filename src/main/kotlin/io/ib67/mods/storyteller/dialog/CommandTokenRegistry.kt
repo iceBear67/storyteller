@@ -1,5 +1,8 @@
 package io.ib67.mods.storyteller.dialog
 
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.listen
+
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.UUID
@@ -18,8 +21,8 @@ object CommandTokenRegistry {
 
     private val allowed = mutableMapOf<UUID, MutableSet<String>>()
 
-    internal fun bind(reloadEvent: DialogScriptReloadEvent) {
-        reloadEvent.register { previous, current -> onReload(previous != current) }
+    internal fun bind(events: EventBus) {
+        events.listen<DialogScriptReloadEvent> { onReload(it.previousChecksum != it.currentChecksum) }
     }
 
     @Synchronized

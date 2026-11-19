@@ -11,7 +11,8 @@ import io.ib67.mods.storyteller.script.ScriptFunctionRunner
 import io.ib67.mods.storyteller.state.StateManager
 import java.util.concurrent.CompletableFuture
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
-import net.fabricmc.fabric.api.event.Event
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.listenFabric
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.commands.arguments.CompoundTagArgument
@@ -23,11 +24,11 @@ class ScriptRunCommand(
     private val scripts: ScriptFunctionRegistry,
     private val runner: ScriptFunctionRunner,
     private val stateManager: StateManager,
-    commandRegistration: Event<CommandRegistrationCallback>,
+    events: EventBus,
 ) {
 
     init {
-        commandRegistration.register { dispatcher, _, _ -> register(dispatcher) }
+        events.listenFabric(CommandRegistrationCallback { dispatcher, _, _ -> register(dispatcher) })
     }
 
     private fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {

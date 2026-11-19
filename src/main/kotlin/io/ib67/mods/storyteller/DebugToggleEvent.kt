@@ -1,26 +1,19 @@
 package io.ib67.mods.storyteller
 
-fun interface DebugToggleListener {
-    fun onDebugToggled(enabled: Boolean)
-}
+import io.ib67.kiwi.event.HierarchyEventBus
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.publish
 
-class DebugToggleEvent {
+data class DebugToggled(val enabled: Boolean)
 
-    private val listeners = mutableListOf<DebugToggleListener>()
+class DebugToggleEvent(private val events: EventBus = HierarchyEventBus()) {
 
     @Volatile
     var enabled: Boolean = false
         private set
 
-    fun register(listener: DebugToggleListener) {
-        listeners += listener
-    }
-
     fun toggle() {
         enabled = !enabled
-        val current = enabled
-        for (listener in listeners) {
-            listener.onDebugToggled(current)
-        }
+        events.publish(DebugToggled(enabled))
     }
 }

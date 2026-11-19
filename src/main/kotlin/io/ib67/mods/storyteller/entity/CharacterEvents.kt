@@ -2,7 +2,8 @@ package io.ib67.mods.storyteller.entity
 
 import io.ib67.mods.storyteller.dialog.CommandCall
 import io.ib67.mods.storyteller.dialog.runner.CommandExecutor
-import net.fabricmc.fabric.api.event.Event
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.listenFabric
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback
 import net.fabricmc.fabric.api.event.player.UseEntityCallback
 import net.minecraft.server.level.ServerLevel
@@ -16,13 +17,12 @@ import net.minecraft.world.phys.EntityHitResult
 
 class CharacterEvents(
     private val commandExecutor: CommandExecutor,
-    useEntity: Event<UseEntityCallback>,
-    attackEntity: Event<AttackEntityCallback>,
+    events: EventBus,
 ) {
 
     init {
-        useEntity.register(::onUseEntity)
-        attackEntity.register(::onAttackEntity)
+        events.listenFabric(UseEntityCallback(::onUseEntity))
+        events.listenFabric(AttackEntityCallback(::onAttackEntity))
     }
 
     private fun onUseEntity(

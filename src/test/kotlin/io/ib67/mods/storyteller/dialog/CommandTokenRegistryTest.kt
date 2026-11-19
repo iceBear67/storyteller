@@ -1,5 +1,7 @@
 package io.ib67.mods.storyteller.dialog
 
+import io.ib67.mods.storyteller.event.publish
+
 import java.util.UUID
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -15,7 +17,7 @@ class CommandTokenRegistryTest {
     private val otherPlayer = UUID.fromString("00000000-0000-0000-0000-000000000002")
 
     init {
-        CommandTokenRegistry.bind(registry.reloadEvent)
+        CommandTokenRegistry.bind(registry.events)
     }
 
     @Test
@@ -58,7 +60,7 @@ class CommandTokenRegistryTest {
         val builder = CommandTokenRegistry.builder()
         val token = builder.register(CommandCall(commands = listOf("say hi"), selector = "@a"))
         CommandTokenRegistry.install(builder)
-        registry.reloadEvent.fire("previous", "current")
+        registry.events.publish(DialogScriptReloadEvent("previous", "current"))
         assertNull(CommandTokenRegistry.commandFor(token))
     }
 
@@ -133,7 +135,7 @@ class CommandTokenRegistryTest {
         val token = builder.register(call)
         CommandTokenRegistry.install(builder)
         assertTrue(CommandTokenRegistry.consume(player, token))
-        registry.reloadEvent.fire("previous", "current")
+        registry.events.publish(DialogScriptReloadEvent("previous", "current"))
         val reinstall = CommandTokenRegistry.builder()
         reinstall.register(call)
         CommandTokenRegistry.install(reinstall)
@@ -178,14 +180,14 @@ class CommandTokenRegistryTest {
     @Test
     fun `reload with changed checksum clears allowed tokens`() {
         CommandTokenRegistry.replaceAllowed(player, listOf("allowed-reload-changed"))
-        registry.reloadEvent.fire("previous", "current")
+        registry.events.publish(DialogScriptReloadEvent("previous", "current"))
         assertFalse(CommandTokenRegistry.isAllowed(player, "allowed-reload-changed"))
     }
 
     @Test
     fun `reload with unchanged checksum keeps allowed tokens`() {
         CommandTokenRegistry.replaceAllowed(player, listOf("allowed-reload-same"))
-        registry.reloadEvent.fire("same", "same")
+        registry.events.publish(DialogScriptReloadEvent("same", "same"))
         assertTrue(CommandTokenRegistry.isAllowed(player, "allowed-reload-same"))
     }
 

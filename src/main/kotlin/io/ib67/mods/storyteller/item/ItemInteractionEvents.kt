@@ -2,7 +2,9 @@ package io.ib67.mods.storyteller.item
 
 import io.ib67.mods.storyteller.dialog.CommandCall
 import io.ib67.mods.storyteller.dialog.runner.CommandExecutor
-import net.fabricmc.fabric.api.event.Event
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.listen
+import io.ib67.mods.storyteller.event.listenFabric
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
@@ -25,20 +27,17 @@ import net.minecraft.world.phys.EntityHitResult
 class ItemInteractionEvents(
     private val components: ItemInteractionComponents,
     private val commandExecutor: CommandExecutor,
-    useItem: Event<UseItemCallback>,
-    useBlock: Event<UseBlockCallback>,
-    useEntity: Event<UseEntityCallback>,
-    attackEntity: Event<AttackEntityCallback>,
-    attackBlock: Event<AttackBlockCallback>,
+    events: EventBus,
 ) {
 
     init {
-        useItem.register(::onUseItem)
-        useBlock.register(::onUseBlock)
-        useEntity.register(::onUseEntity)
-        attackEntity.register(::onAttackEntity)
-        attackBlock.register(::onAttackBlock)
-        ItemConsumeEvent.EVENT.register(::onConsume)
+        events.listenFabric(UseItemCallback(::onUseItem))
+        events.listenFabric(UseBlockCallback(::onUseBlock))
+        // A held item can consume the interaction before the target entity handles it.
+        events.listenFabric(UseEntityCallback(::onUseEntity), priority = -1)
+        events.listenFabric(AttackEntityCallback(::onAttackEntity), priority = -1)
+        events.listenFabric(AttackBlockCallback(::onAttackBlock))
+        events.listen<ItemConsumeEvent> { if (onConsume(it.player, it.stack)) it.cancel() }
     }
 
     private fun onUseItem(player: Player, level: Level, hand: InteractionHand): InteractionResult =

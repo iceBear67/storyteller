@@ -5,18 +5,19 @@ import io.ib67.mods.storyteller.entity.Character
 import io.ib67.mods.storyteller.entity.CollisionTrigger
 import io.ib67.mods.storyteller.entity.InteractTrigger
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
-import net.fabricmc.fabric.api.event.Event
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.listenFabric
 import net.minecraft.client.Minecraft
 import net.minecraft.gizmos.GizmoStyle
 import net.minecraft.gizmos.Gizmos
 
 class TriggerDebugRenderer(
     private val debugState: DebugState,
-    levelRenderEvents: Event<LevelRenderEvents.BeforeGizmos>,
+    events: EventBus,
 ) {
 
     init {
-        levelRenderEvents.register { render() }
+        events.listenFabric(LevelRenderEvents.BeforeGizmos { render() })
     }
 
     private fun render() {

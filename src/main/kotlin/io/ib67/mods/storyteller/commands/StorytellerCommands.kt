@@ -8,7 +8,8 @@ import io.ib67.mods.storyteller.dialog.session.DialogDirector
 import io.ib67.mods.storyteller.state.StateManager
 import io.ib67.mods.storyteller.state.StateView
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
-import net.fabricmc.fabric.api.event.Event
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.listenFabric
 import net.minecraft.ChatFormatting
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
@@ -19,11 +20,11 @@ class StorytellerCommands(
     private val debugToggle: DebugToggleEvent,
     private val stateManager: StateManager,
     private val director: DialogDirector,
-    commandRegistration: Event<CommandRegistrationCallback>,
+    events: EventBus,
 ) {
 
     init {
-        commandRegistration.register { dispatcher, _, _ -> register(dispatcher) }
+        events.listenFabric(CommandRegistrationCallback { dispatcher, _, _ -> register(dispatcher) })
     }
 
     private fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {

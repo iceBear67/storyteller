@@ -120,9 +120,7 @@ class TypedKeyMapTest {
     @Test
     fun `facade publishes changes through the event publishing map`() {
         val changes = mutableListOf<MapChangeEvent<String, Any>>()
-        val event = mapChangeEvent<String, Any>()
-        event.register { changes += it }
-        val map = TypedKeyMap(EventPublishingMap(event))
+        val map = TypedKeyMap(EventPublishingMap({ changes += it }))
         map[countKey] = 3
         map.remove(countKey)
         map[countKey] = 5

@@ -1,5 +1,9 @@
 package io.ib67.mods.storyteller.dialog
 
+import io.ib67.kiwi.event.HierarchyEventBus
+import io.ib67.mods.storyteller.event.listen
+import io.ib67.mods.storyteller.event.publish
+
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -7,10 +11,10 @@ class DialogScriptReloadEventTest {
 
     @Test
     fun `event forwards previous and current checksums`() {
-        val event = DialogScriptReloadEvent()
+        val events = HierarchyEventBus()
         var observed: Pair<String, String>? = null
-        event.register { previous, current -> observed = previous to current }
-        event.fire("old-checksum", "new-checksum")
+        events.listen<DialogScriptReloadEvent> { observed = it.previousChecksum to it.currentChecksum }
+        events.publish(DialogScriptReloadEvent("old-checksum", "new-checksum"))
         assertEquals("old-checksum" to "new-checksum", observed)
     }
 }

@@ -1,6 +1,8 @@
 package io.ib67.mods.storyteller.client
 
 import io.ib67.mods.storyteller.entity.Character
+import io.ib67.mods.storyteller.Storyteller
+import io.ib67.mods.storyteller.event.publishFabric
 import io.ib67.mods.storyteller.net.DebugStatePayload
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
@@ -24,7 +26,11 @@ class StorytellerClient : ClientModInitializer {
         registerNoopRenderer("interact_trigger")
         registerNoopRenderer("block_trigger")
         registerCharacterRenderer()
-        TriggerDebugRenderer(debugState, LevelRenderEvents.BEFORE_GIZMOS)
+        val events = Storyteller.events
+        TriggerDebugRenderer(debugState, events)
+        LevelRenderEvents.BEFORE_GIZMOS.register { context ->
+            events.publishFabric<LevelRenderEvents.BeforeGizmos> { it.beforeGizmos(context) }
+        }
     }
 
     @Suppress("UNCHECKED_CAST")

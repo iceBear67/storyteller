@@ -4,14 +4,21 @@ import io.ib67.mods.storyteller.dialog.pass.CommandTokenPass
 import io.ib67.mods.storyteller.dialog.pass.DialogScriptPass
 import io.ib67.mods.storyteller.dialog.pass.WaitActionPass
 import io.ib67.mods.storyteller.settings.StorytellerSettings
+import io.ib67.kiwi.event.HierarchyEventBus
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.publish
 import net.minecraft.resources.Identifier
 import net.minecraft.server.packs.resources.ResourceManager
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener
 import net.minecraft.util.profiling.ProfilerFiller
 
 class DialogScriptRegistry(
-    private val settingsSource: (ResourceManager) -> StorytellerSettings = { StorytellerSettings.DEFAULT },
+    internal val events: EventBus,
+    private val settingsSource: (ResourceManager) -> StorytellerSettings,
 ) : SimplePreparableReloadListener<Map<String, DialogScript>>() {
+
+    constructor(settingsSource: (ResourceManager) -> StorytellerSettings = { StorytellerSettings.DEFAULT }) :
+        this(HierarchyEventBus(), settingsSource)
 
     private data class Snapshot(
         val rawScripts: Map<String, DialogScript>,
@@ -21,8 +28,6 @@ class DialogScriptRegistry(
 
     @Volatile
     private var snapshot = Snapshot(emptyMap(), emptyMap(), DialogScriptChecksum.compute(emptyMap()))
-
-    internal val reloadEvent = DialogScriptReloadEvent()
 
     internal val scriptsChecksum: String
         get() = snapshot.checksum
@@ -50,7 +55,7 @@ class DialogScriptRegistry(
         val builder = CommandTokenRegistry.builder()
         val scripts = applyPasses(rawScripts, builder)
         val previous = snapshot.checksum
-        reloadEvent.fire(previous, checksum)
+        events.publish(DialogScriptReloadEvent(previous, checksum))
         CommandTokenRegistry.install(builder)
         snapshot = Snapshot(rawScripts, scripts, checksum)
     }

@@ -52,6 +52,11 @@ loom {
 
 repositories {
     mavenCentral()
+    maven {
+        name = "kalculosSnapshots"
+        url = uri("https://repo.sfclub.cc/snapshots")
+        content { includeGroup("io.ib67.kiwi") }
+    }
     // Add repositories to retrieve artifacts from in here.
     // You should only use this when depending on other mods because
     // Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
@@ -66,6 +71,10 @@ dependencies {
     implementation("net.fabricmc:fabric-language-kotlin:${project.property("kotlin_loader_version")}")
 
     implementation("net.fabricmc.fabric-api:fabric-api:${project.property("fabric_version")}")
+    val kiwiVersion = "1.2.5-SNAPSHOT"
+    implementation("io.ib67.kiwi:event:$kiwiVersion")
+    include("io.ib67.kiwi:event:$kiwiVersion")
+    include("io.ib67.kiwi:lang:$kiwiVersion")
 
     val graalJsVersion = "25.5.5.0.3"
     for (module in graalJsModules) {

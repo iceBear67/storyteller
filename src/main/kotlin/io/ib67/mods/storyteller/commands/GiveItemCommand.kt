@@ -10,7 +10,8 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import com.mojang.serialization.JsonOps
 import io.ib67.mods.storyteller.item.CustomItemRegistry
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
-import net.fabricmc.fabric.api.event.Event
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.listenFabric
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.commands.arguments.EntityArgument
@@ -22,11 +23,11 @@ import net.minecraft.sounds.SoundSource
 
 class GiveItemCommand(
     private val items: CustomItemRegistry,
-    commandRegistration: Event<CommandRegistrationCallback>,
+    events: EventBus,
 ) {
 
     init {
-        commandRegistration.register { dispatcher, _, _ -> register(dispatcher) }
+        events.listenFabric(CommandRegistrationCallback { dispatcher, _, _ -> register(dispatcher) })
     }
 
     private fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {

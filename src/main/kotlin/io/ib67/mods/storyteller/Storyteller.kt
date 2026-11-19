@@ -16,7 +16,11 @@ import io.ib67.mods.storyteller.dialog.runner.CommandExecutor
 import io.ib67.mods.storyteller.dialog.runner.DebugActionRenderer
 import io.ib67.mods.storyteller.dialog.runner.NpcDialogueTextRenderer
 import io.ib67.mods.storyteller.dialog.runner.ScriptConditionEvaluator
-import io.ib67.mods.storyteller.dialog.session.ActionTickEvent
+import io.ib67.mods.storyteller.dialog.session.ActionTickContext
+import io.ib67.mods.storyteller.event.FabricEvents
+import io.ib67.kiwi.event.HierarchyEventBus
+import io.ib67.kiwi.event.api.EventBus
+import io.ib67.mods.storyteller.event.listen
 import io.ib67.mods.storyteller.dialog.session.DialogDirector
 import io.ib67.mods.storyteller.dialog.session.DialogSessionRunner
 import io.ib67.mods.storyteller.entity.BlockTrigger
@@ -38,18 +42,7 @@ import io.ib67.mods.storyteller.settings.StorytellerSettingsRegistry
 import io.ib67.mods.storyteller.state.StateManager
 import net.fabricmc.api.ModInitializer
 import net.fabricmc.fabric.api.command.v2.ArgumentTypeRegistry
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
-import net.fabricmc.fabric.api.event.player.AttackBlockCallback
-import net.fabricmc.fabric.api.event.player.AttackEntityCallback
-import net.fabricmc.fabric.api.event.player.BlockEvents
-import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents
-import net.fabricmc.fabric.api.event.player.UseBlockCallback
-import net.fabricmc.fabric.api.event.player.UseEntityCallback
-import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.fabricmc.fabric.api.`object`.builder.v1.entity.FabricDefaultAttributeRegistry
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.commands.synchronization.SingletonArgumentInfo
@@ -72,21 +65,13 @@ class Storyteller : ModInitializer {
     private val settingsRegistry = StorytellerSettingsRegistry()
     private val npcRegistry = NpcRegistry()
     private val customItems = CustomItemRegistry()
-    private val dialogScripts = DialogScriptRegistry(settingsRegistry::load)
-    private val stateManager = StateManager(
-        ServerLifecycleEvents.SERVER_STARTED,
-        ServerLifecycleEvents.BEFORE_SAVE,
-        ServerLifecycleEvents.SERVER_STOPPING,
-        ServerPlayConnectionEvents.JOIN,
-        ServerPlayConnectionEvents.DISCONNECT,
-        dialogScripts,
-    )
+    private val dialogScripts = DialogScriptRegistry(events, settingsRegistry::load)
+    private val stateManager = StateManager(dialogScripts)
     private val scriptFunctions = ScriptFunctionRegistry()
     private val scriptRunner = ScriptFunctionRunner()
     private val configLoader = StorytellerConfigLoader(settingsRegistry, scriptFunctions, scriptRunner)
     private val commandExecutor = CommandExecutor()
     private val interactionComponents = ItemInteractionComponents.register()
-    private val actionTickEvent = ActionTickEvent()
     private val actionRenderer: ActionRenderer = NpcDialogueTextRenderer(npcRegistry)
     private val debugActionRenderer = DebugActionRenderer(actionRenderer)
     private val conditionEvaluator = ScriptConditionEvaluator()
@@ -95,53 +80,37 @@ class Storyteller : ModInitializer {
     }
 
     init {
-        CommandTokenRegistry.bind(dialogScripts.reloadEvent)
+        CommandTokenRegistry.bind(events)
         StateSelectorOptions(stateManager, conditionEvaluator)
-        actionTickEvent.register {
+        events.listen<ActionTickContext> {
             renderDialogue(it, actionRenderer, debugActionRenderer, commandExecutor)
         }
-        actionTickEvent.register(::playCharacterSpeech)
+        events.listen(listener = ::playCharacterSpeech)
         DialogSessionRunner(
             conditionEvaluator,
             commandExecutor,
             stateManager,
             director,
             dialogScripts,
-            actionTickEvent,
-            ServerTickEvents.END_SERVER_TICK,
+            events,
         )
-        ItemInteractionEvents(
-            interactionComponents,
-            commandExecutor,
-            UseItemCallback.EVENT,
-            UseBlockCallback.EVENT,
-            UseEntityCallback.EVENT,
-            AttackEntityCallback.EVENT,
-            AttackBlockCallback.EVENT,
-        )
-        TriggerEvents(
-            commandExecutor,
-            debugToggle,
-            ServerLifecycleEvents.SERVER_STARTED,
-            UseEntityCallback.EVENT,
-            AttackEntityCallback.EVENT,
-            PlayerBlockBreakEvents.AFTER,
-            BlockEvents.USE_ITEM_ON,
-        )
-        CharacterEvents(commandExecutor, UseEntityCallback.EVENT, AttackEntityCallback.EVENT)
-        DebugStateBroadcaster(debugToggle, ServerLifecycleEvents.SERVER_STARTED, ServerPlayConnectionEvents.JOIN)
-        StorytellerCommands(debugToggle, stateManager, director, CommandRegistrationCallback.EVENT)
-        ScriptRunCommand(scriptFunctions, scriptRunner, stateManager, CommandRegistrationCallback.EVENT)
+        ItemInteractionEvents(interactionComponents, commandExecutor, events)
+        TriggerEvents(commandExecutor, events)
+        CharacterEvents(commandExecutor, events)
+        DebugStateBroadcaster(debugToggle, events)
+        StorytellerCommands(debugToggle, stateManager, director, events)
+        ScriptRunCommand(scriptFunctions, scriptRunner, stateManager, events)
         ScriptCommands(
             stateManager,
             director,
             dialogScripts,
             conditionEvaluator,
-            CommandRegistrationCallback.EVENT,
+            events,
         )
-        ActionCommands(commandExecutor, stateManager, CommandRegistrationCallback.EVENT)
-        GiveItemCommand(customItems, CommandRegistrationCallback.EVENT)
-        WorldAnnouncementBroadcaster(ServerTickEvents.END_SERVER_TICK)
+        ActionCommands(commandExecutor, stateManager, events)
+        GiveItemCommand(customItems, events)
+        WorldAnnouncementBroadcaster(events)
+        FabricEvents(events)
     }
 
     private fun registerTriggerEntities() {
@@ -213,6 +182,7 @@ class Storyteller : ModInitializer {
     }
 
     companion object {
-        val debugToggle = DebugToggleEvent()
+        val events: EventBus = HierarchyEventBus()
+        val debugToggle = DebugToggleEvent(events)
     }
 }
