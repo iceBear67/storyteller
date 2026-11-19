@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 class StorytellerConfigLoaderTest {
 
@@ -50,6 +51,29 @@ class StorytellerConfigLoaderTest {
     @AfterEach
     fun closeRunner() {
         runner.close()
+    }
+
+    @Test
+    fun `config scripts start with fresh globals and share them across live reloads`(@TempDir root: Path) {
+        write(root, "data/storyteller/settings.json", """{"defaultAudienceSelector":"@s","load":["test:count"]}""")
+        write(root, "data/test/scripts/counter.mjs", """
+            export function count() { globalThis.loads = (globalThis.loads ?? 0) + 1; }
+            export function read() { return globalThis.loads; }
+        """.trimIndent())
+
+        withManager(root) { manager ->
+            fun count() = runner.run(checkNotNull(scripts.get("test:read")), null, TypedKeyMap(), CompoundTag(), source)
+            reload(manager)
+            reload(manager)
+            loader.serverRunning = true
+            assertEquals(1, count())
+            reload(manager)
+            assertEquals(2, count())
+
+            loader.reset()
+            reload(manager)
+            assertEquals(1, count())
+        }
     }
 
     @Test

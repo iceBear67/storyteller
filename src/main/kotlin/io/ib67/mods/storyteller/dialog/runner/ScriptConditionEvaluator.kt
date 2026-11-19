@@ -12,12 +12,19 @@ class ConditionEvaluationException(expression: String, cause: Throwable) :
 
 class ScriptConditionEvaluator : ConditionEvaluator {
 
-    private val context: Context = Context.newBuilder("js")
+    private val contextBuilder = Context.newBuilder("js")
         .allowExperimentalOptions(true)
         .option("engine.WarnInterpreterOnly", "false")
-        .build()
+
+    private var context = lazy(contextBuilder::build)
 
     private val compiledExpressions = mutableMapOf<String, Value>()
+
+    internal fun reset() {
+        compiledExpressions.clear()
+        if (context.isInitialized()) context.value.close()
+        context = lazy(contextBuilder::build)
+    }
 
     override fun evaluate(variables: Map<String, Any>, condition: Condition): Boolean =
         evaluate(condition.expression, variables)
@@ -74,7 +81,7 @@ class ScriptConditionEvaluator : ConditionEvaluator {
             """.trimIndent(),
             "condition:$expression",
         ).buildLiteral()
-        return context.eval(source)
+        return context.value.eval(source)
     }
 
     private fun toScriptValue(value: Any?): Any? = when (value) {

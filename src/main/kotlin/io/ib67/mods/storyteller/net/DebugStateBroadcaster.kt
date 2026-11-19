@@ -19,6 +19,7 @@ class DebugStateBroadcaster(
 
     init {
         events.listenFabric(ServerLifecycleEvents.ServerStarted { server = it })
+        events.listenFabric(ServerLifecycleEvents.ServerStopped { server = null })
         events.listen<DebugToggled> { broadcast(it.enabled) }
         events.listenFabric(ServerPlayConnectionEvents.Join { listener, _, _ ->
             ServerPlayNetworking.send(listener.getPlayer(), DebugStatePayload(debugToggle.enabled))

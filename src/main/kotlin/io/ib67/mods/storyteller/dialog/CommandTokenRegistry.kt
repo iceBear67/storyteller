@@ -2,7 +2,6 @@ package io.ib67.mods.storyteller.dialog
 
 import io.ib67.kiwi.event.api.EventBus
 import io.ib67.mods.storyteller.event.listen
-
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.UUID
@@ -22,11 +21,11 @@ object CommandTokenRegistry {
     private val allowed = mutableMapOf<UUID, MutableSet<String>>()
 
     internal fun bind(events: EventBus) {
-        events.listen<DialogScriptReloadEvent> { onReload(it.previousChecksum != it.currentChecksum) }
+        events.listen<DialogScriptReloadEvent> { reset(clearAllowed = it.previousChecksum != it.currentChecksum) }
     }
 
     @Synchronized
-    private fun onReload(clearAllowed: Boolean) {
+    internal fun reset(clearAllowed: Boolean = true) {
         snapshot = Snapshot(emptyMap(), emptySet())
         consumed.clear()
         if (clearAllowed) {

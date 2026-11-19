@@ -27,7 +27,12 @@ class DialogScriptRegistry(
     )
 
     @Volatile
-    private var snapshot = Snapshot(emptyMap(), emptyMap(), DialogScriptChecksum.compute(emptyMap()))
+    private var snapshot = EMPTY
+
+    @Synchronized
+    internal fun reset() {
+        snapshot = EMPTY
+    }
 
     internal val scriptsChecksum: String
         get() = snapshot.checksum
@@ -93,6 +98,7 @@ class DialogScriptRegistry(
             .removeSuffix(DIALOG_EXTENSION)
 
     private companion object {
+        val EMPTY = Snapshot(emptyMap(), emptyMap(), DialogScriptChecksum.compute(emptyMap()))
         const val DIALOG_DIRECTORY = "dialog"
         const val DIALOG_EXTENSION = ".txt"
     }

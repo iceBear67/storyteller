@@ -18,9 +18,19 @@ class StorytellerConfigLoader(
     var current: StorytellerConfig = StorytellerConfig(StorytellerSettings.DEFAULT.defaultAudienceSelector)
         private set
 
+    internal var serverRunning = false
+
+    internal fun reset() {
+        serverRunning = false
+        runner.reset()
+        current = StorytellerConfig(StorytellerSettings.DEFAULT.defaultAudienceSelector)
+    }
+
     override fun prepare(manager: ResourceManager, profiler: ProfilerFiller) = Unit
 
     override fun apply(preparations: Unit, manager: ResourceManager, profiler: ProfilerFiller) {
+        // Initial pack loads can also run during world creation, before a server starts.
+        if (!serverRunning) runner.reset()
         val config = StorytellerConfig(settings.current.defaultAudienceSelector)
         for (id in settings.current.load) {
             val function = scripts.get(id)

@@ -11,7 +11,6 @@ import io.ib67.mods.storyteller.commands.StateSelectorOptions
 import io.ib67.mods.storyteller.commands.StorytellerCommands
 import io.ib67.mods.storyteller.dialog.CommandTokenRegistry
 import io.ib67.mods.storyteller.dialog.DialogScriptRegistry
-import io.ib67.mods.storyteller.dialog.runner.ActionRenderer
 import io.ib67.mods.storyteller.dialog.runner.CommandExecutor
 import io.ib67.mods.storyteller.dialog.runner.DebugActionRenderer
 import io.ib67.mods.storyteller.dialog.runner.NpcDialogueTextRenderer
@@ -21,6 +20,7 @@ import io.ib67.mods.storyteller.event.FabricEvents
 import io.ib67.kiwi.event.HierarchyEventBus
 import io.ib67.kiwi.event.api.EventBus
 import io.ib67.mods.storyteller.event.listen
+import io.ib67.mods.storyteller.event.listenFabric
 import io.ib67.mods.storyteller.dialog.session.DialogDirector
 import io.ib67.mods.storyteller.dialog.session.DialogSessionRunner
 import io.ib67.mods.storyteller.entity.BlockTrigger
@@ -42,6 +42,8 @@ import io.ib67.mods.storyteller.settings.StorytellerSettingsRegistry
 import io.ib67.mods.storyteller.state.StateManager
 import net.fabricmc.api.ModInitializer
 import net.fabricmc.fabric.api.command.v2.ArgumentTypeRegistry
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStarting
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStopped
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
 import net.fabricmc.fabric.api.`object`.builder.v1.entity.FabricDefaultAttributeRegistry
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
@@ -72,7 +74,7 @@ class Storyteller : ModInitializer {
     private val configLoader = StorytellerConfigLoader(settingsRegistry, scriptFunctions, scriptRunner)
     private val commandExecutor = CommandExecutor()
     private val interactionComponents = ItemInteractionComponents.register()
-    private val actionRenderer: ActionRenderer = NpcDialogueTextRenderer(npcRegistry)
+    private val actionRenderer = NpcDialogueTextRenderer(npcRegistry)
     private val debugActionRenderer = DebugActionRenderer(actionRenderer)
     private val conditionEvaluator = ScriptConditionEvaluator()
     private val director = DialogDirector(stateManager, dialogScripts) {
@@ -110,6 +112,22 @@ class Storyteller : ModInitializer {
         ActionCommands(commandExecutor, stateManager, events)
         GiveItemCommand(customItems, events)
         WorldAnnouncementBroadcaster(events)
+        events.listenFabric(ServerStarting {
+            debugToggle.reset()
+            configLoader.serverRunning = true
+        })
+        events.listenFabric(ServerStopped {
+            debugToggle.reset()
+            actionRenderer.reset()
+            conditionEvaluator.reset()
+            dialogScripts.reset()
+            CommandTokenRegistry.reset()
+            npcRegistry.reset()
+            customItems.install(emptyMap())
+            scriptFunctions.install(emptyMap())
+            settingsRegistry.reset()
+            configLoader.reset()
+        })
         FabricEvents(events)
     }
 

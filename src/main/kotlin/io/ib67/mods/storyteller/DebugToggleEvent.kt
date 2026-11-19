@@ -12,6 +12,10 @@ class DebugToggleEvent(private val events: EventBus = HierarchyEventBus()) {
     var enabled: Boolean = false
         private set
 
+    internal fun reset() {
+        enabled = false
+    }
+
     fun toggle() {
         enabled = !enabled
         events.publish(DebugToggled(enabled))

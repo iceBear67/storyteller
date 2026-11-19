@@ -38,6 +38,9 @@ internal inline fun <reified C, R> EventBus.interact(
 
 internal class FabricEvents(events: EventBus) {
     init {
+        ServerLifecycleEvents.SERVER_STARTING.register { server ->
+            events.publishFabric<ServerLifecycleEvents.ServerStarting> { it.onServerStarting(server) }
+        }
         ServerLifecycleEvents.SERVER_STARTED.register { server ->
             events.publishFabric<ServerLifecycleEvents.ServerStarted> { it.onServerStarted(server) }
         }
@@ -46,6 +49,9 @@ internal class FabricEvents(events: EventBus) {
         }
         ServerLifecycleEvents.SERVER_STOPPING.register { server ->
             events.publishFabric<ServerLifecycleEvents.ServerStopping> { it.onServerStopping(server) }
+        }
+        ServerLifecycleEvents.SERVER_STOPPED.register { server ->
+            events.publishFabric<ServerLifecycleEvents.ServerStopped> { it.onServerStopped(server) }
         }
         ServerTickEvents.END_SERVER_TICK.register { server ->
             events.publishFabric<ServerTickEvents.EndTick> { it.onEndTick(server) }

@@ -65,6 +65,21 @@ class CommandTokenRegistryTest {
     }
 
     @Test
+    fun `a new world with the same commands starts with no player permissions or uses`() {
+        val builder = CommandTokenRegistry.builder()
+        val token = builder.register(CommandCall(commands = listOf("say hello"), selector = "@s"))
+        CommandTokenRegistry.install(builder)
+        CommandTokenRegistry.allow(player, token)
+        assertTrue(CommandTokenRegistry.consume(player, token))
+
+        CommandTokenRegistry.reset()
+        assertNull(CommandTokenRegistry.commandFor(token))
+        CommandTokenRegistry.install(builder)
+        assertFalse(CommandTokenRegistry.isAllowed(player, token))
+        assertTrue(CommandTokenRegistry.consume(player, token))
+    }
+
+    @Test
     fun `repeatable flag participates in the token`() {
         val builder = CommandTokenRegistry.builder()
         val call = CommandCall(commands = listOf("say hi"), selector = "@a")

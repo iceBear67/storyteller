@@ -9,6 +9,7 @@ import java.net.StandardSocketOptions
 import java.nio.charset.StandardCharsets
 import io.ib67.kiwi.event.api.EventBus
 import io.ib67.mods.storyteller.event.listenFabric
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.minecraft.SharedConstants
 import net.minecraft.server.MinecraftServer
@@ -24,6 +25,11 @@ class WorldAnnouncementBroadcaster(
 
     init {
         events.listenFabric(ServerTickEvents.EndTick(::onServerTick))
+        events.listenFabric(ServerLifecycleEvents.ServerStopped {
+            socket?.close()
+            socket = null
+            ticksUntilAnnouncement = 0
+        })
     }
 
     private fun onServerTick(server: MinecraftServer) {

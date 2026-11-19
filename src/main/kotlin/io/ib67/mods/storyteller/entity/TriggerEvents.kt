@@ -40,6 +40,7 @@ class TriggerEvents(
 
     init {
         events.listenFabric(ServerLifecycleEvents.ServerStarted { server = it })
+        events.listenFabric(ServerLifecycleEvents.ServerStopped { server = null })
         events.listen<DebugToggled> { onDebugToggle(it.enabled) }
         events.listenFabric(UseEntityCallback(::onUseEntity))
         events.listenFabric(AttackEntityCallback(::onAttackEntity))

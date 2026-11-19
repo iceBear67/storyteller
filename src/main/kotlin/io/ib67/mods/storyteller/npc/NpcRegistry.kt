@@ -29,6 +29,10 @@ class NpcRegistry : SimplePreparableReloadListener<Map<Identifier, NpcSpec>>() {
     @Volatile
     private var snapshot = Snapshot(emptyMap(), emptyMap())
 
+    internal fun reset() {
+        snapshot = Snapshot(emptyMap(), emptyMap())
+    }
+
     fun get(id: Identifier): NpcSpec? = snapshot.specs[id]
 
     fun byPlainName(name: String): NpcSpec? = snapshot.byPlainName[name]

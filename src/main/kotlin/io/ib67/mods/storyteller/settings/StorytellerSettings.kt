@@ -25,6 +25,10 @@ class StorytellerSettingsRegistry : SimplePreparableReloadListener<StorytellerSe
     var current: StorytellerSettings = StorytellerSettings.DEFAULT
         private set
 
+    internal fun reset() {
+        current = StorytellerSettings.DEFAULT
+    }
+
     override fun prepare(manager: ResourceManager, profiler: ProfilerFiller): StorytellerSettings =
         load(manager)
 

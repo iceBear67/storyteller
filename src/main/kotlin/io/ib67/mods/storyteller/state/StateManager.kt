@@ -12,12 +12,12 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.BeforeSave
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStarted
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStarting
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStopped
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStopping
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.minecraft.nbt.NbtAccounter
 import net.minecraft.nbt.NbtIo
-import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.storage.LevelResource
 
@@ -31,9 +31,7 @@ class StateManager(
 
     private val playerStates = mutableMapOf<UUID, PlayerState>()
 
-    private lateinit var playerDirectory: Path
-
-    private lateinit var globalFile: Path
+    private var worldDirectory: Path? = null
 
     private val events = dialogScripts.events
 
@@ -44,27 +42,38 @@ class StateManager(
 
     init {
         installInternalStateGuards(events) { globalState }
-        events.listenFabric(ServerStarted(::onServerStarted))
+        events.listenFabric(ServerStarting { openWorld(it.getWorldPath(LevelResource.DATA)) })
         events.listenFabric(BeforeSave { _, _, _ -> saveDirty() })
         events.listenFabric(ServerStopping { saveDirty() })
+        events.listenFabric(ServerStopped { closeWorld() })
         events.listenFabric(ServerPlayConnectionEvents.Join { listener, _, _ -> onJoin(listener.player) })
         events.listenFabric(ServerPlayConnectionEvents.Disconnect { listener, _ -> onLeave(listener.player) })
         events.listen<DialogScriptReloadEvent> { onDialogScriptsReloaded(it.previousChecksum, it.currentChecksum) }
     }
 
-    fun playerState(player: ServerPlayer): PlayerState =
-        playerStates.getOrPut(player.uuid) { load(playerFile(player.uuid), PlayerState()) }
+    fun playerState(player: ServerPlayer): PlayerState = playerStates.getOrPut(player.uuid) {
+        load(playerFile(checkNotNull(worldDirectory), player.uuid), PlayerState())
+    }
 
     fun view(player: ServerPlayer): StateView = StateView(playerState(player), globalState)
 
-    private fun onServerStarted(server: MinecraftServer) {
-        val root = server.getWorldPath(LevelResource.DATA).resolve(STATE_DIRECTORY)
-        playerDirectory = root.resolve(PLAYER_DIRECTORY)
-        globalFile = root.resolve(GLOBAL_FILE)
-        Files.createDirectories(playerDirectory)
+    internal fun openWorld(dataDirectory: Path) {
+        val root = dataDirectory.resolve(STATE_DIRECTORY)
+        Files.createDirectories(root.resolve(PLAYER_DIRECTORY))
+        resetState()
+        load(root.resolve(GLOBAL_FILE), globalState)
+        worldDirectory = root
+    }
+
+    internal fun closeWorld() {
+        worldDirectory = null
+        resetState()
+    }
+
+    private fun resetState() {
         playerStates.clear()
         globalState = TypedKeyMap(EventPublishingMap(events::publish))
-        load(globalFile, globalState)
+        checkCommandScope = true
     }
 
     private fun onJoin(player: ServerPlayer) {
@@ -73,7 +82,7 @@ class StateManager(
 
     private fun onLeave(player: ServerPlayer) {
         val state = playerStates.remove(player.uuid) ?: return
-        saveIfDirty(playerFile(player.uuid), state)
+        saveIfDirty(playerFile(checkNotNull(worldDirectory), player.uuid), state)
     }
 
     private fun onDialogScriptsReloaded(previousChecksum: String, currentChecksum: String) {
@@ -85,17 +94,15 @@ class StateManager(
         }
     }
 
-    private fun saveDirty() {
-        if (!::globalFile.isInitialized) {
-            return
-        }
-        saveIfDirty(globalFile, globalState)
+    internal fun saveDirty() {
+        val root = worldDirectory ?: return
+        saveIfDirty(root.resolve(GLOBAL_FILE), globalState)
         for ((uuid, state) in playerStates) {
-            saveIfDirty(playerFile(uuid), state)
+            saveIfDirty(playerFile(root, uuid), state)
         }
     }
 
-    private fun playerFile(uuid: UUID): Path = playerDirectory.resolve("$uuid.nbt")
+    private fun playerFile(root: Path, uuid: UUID): Path = root.resolve(PLAYER_DIRECTORY).resolve("$uuid.nbt")
 
     private fun <T : TypedKeyMap> load(file: Path, target: T): T {
         if (Files.exists(file)) {

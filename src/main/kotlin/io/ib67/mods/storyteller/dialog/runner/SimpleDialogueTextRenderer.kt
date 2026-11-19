@@ -13,6 +13,11 @@ open class SimpleDialogueTextRenderer : ActionRenderer {
     private val speakerColors = mutableMapOf<String, ChatFormatting>()
     private var nextSpeakerColor = 0
 
+    internal fun reset() {
+        speakerColors.clear()
+        nextSpeakerColor = 0
+    }
+
     override fun render(action: Action, inlineOutput: (List<String>) -> String): MutableComponent? {
         val dialogue = action as? DialogueAction ?: return null
         val result = Component.empty()

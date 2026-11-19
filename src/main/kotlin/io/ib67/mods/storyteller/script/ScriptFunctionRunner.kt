@@ -17,13 +17,14 @@ import org.graalvm.polyglot.proxy.ProxyObject
 
 class ScriptFunctionRunner : AutoCloseable {
 
-    private val context: Context = Context.newBuilder("js")
+    private val contextBuilder = Context.newBuilder("js")
         .allowExperimentalOptions(true)
         .allowIO(IOAccess.NONE)
         .option("engine.WarnInterpreterOnly", "false")
         .option("js.esm-eval-returns-exports", "true")
         .allowHostAccess(hostAccess)
-        .build()
+
+    private var context = lazy(contextBuilder::build)
 
     private val cache = mutableMapOf<String, CachedModule>()
 
@@ -99,7 +100,13 @@ class ScriptFunctionRunner : AutoCloseable {
     }
 
     override fun close() {
-        context.close()
+        context.value.close()
+    }
+
+    internal fun reset() {
+        cache.clear()
+        if (context.isInitialized()) close()
+        context = lazy(contextBuilder::build)
     }
 
     private fun functionFor(script: ScriptFunction): Value {
@@ -115,7 +122,7 @@ class ScriptFunctionRunner : AutoCloseable {
         if (cached != null && cached.source === script.source) {
             return cached.exports
         }
-        val exports = context.eval(script.source)
+        val exports = context.value.eval(script.source)
         cache[script.source.name] = CachedModule(script.source, exports)
         return exports
     }
