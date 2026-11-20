@@ -1,29 +1,20 @@
 package io.ib67.mods.storyteller.npc
 
-import io.ib67.mods.storyteller.entity.Character
 import io.ib67.mods.storyteller.item.CustomItemRegistry
 import io.ib67.mods.storyteller.npc.skill.SkillResources
 import io.ib67.mods.storyteller.script.ScriptFunctionRunner
 import io.ib67.mods.storyteller.settings.StorytellerConfig
 import io.ib67.mods.storyteller.settings.StorytellerSettings
+import net.minecraft.core.HolderLookup
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.server.packs.resources.ResourceManager
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener
 import net.minecraft.util.profiling.ProfilerFiller
-import net.minecraft.world.entity.ai.goal.Goal
-import net.minecraft.world.item.ItemStack
 import java.util.WeakHashMap
 
 /** 注册表在一次重载的准备阶段收集已解析继承关系的 NPC 配置和技能资源，供同次重载的应用阶段绑定工厂。 */
 class NpcPack internal constructor(internal val specs: Map<Identifier, NpcSpec>, internal val skills: SkillResources)
-
-/** 注册表在重载或手动注册时为一个 NPC 配置绑定行为和物品栏工厂。同一配置的角色共享该定义，重载后各自在刷新时取得新定义。 */
-internal class NpcDefinition(
-    val spec: NpcSpec,
-    val goalFactories: List<(Character) -> Goal>,
-    val inventoryFactory: ((Character) -> Map<Int, ItemStack>)? = null,
-)
 
 class NpcRegistry(
     private val items: CustomItemRegistry = CustomItemRegistry(),
@@ -31,9 +22,9 @@ class NpcRegistry(
     private val config: () -> StorytellerConfig = { StorytellerConfig(StorytellerSettings.DEFAULT.defaultAudienceSelector) },
 ) : SimplePreparableReloadListener<NpcPack>() {
 
-    /** 保存同一批 NPC 定义的标识符与名称索引。注册表在注册定义或接受重载结果时整体替换它。 */
+    /** 保存同一批 NPC 模板的标识符与名称索引。注册表在注册模板或接受重载结果时整体替换它。 */
     private data class Snapshot(
-        val definitions: Map<Identifier, NpcDefinition>,
+        val templates: Map<Identifier, NpcTemplate>,
         val byPlainName: Map<String, NpcSpec>,
         val parser: NpcParser? = null,
     )
@@ -41,23 +32,43 @@ class NpcRegistry(
     @Volatile
     private var snapshot = Snapshot(emptyMap(), emptyMap())
     private val pending = WeakHashMap<ResourceManager, Snapshot>()
-    internal var serverRunning = false
+
+    @Volatile
+    private var registries: HolderLookup.Provider? = null
+
+    /** 服务器开始运行后为 true。此时 apply 只暂存新快照，等 completeReload 收到成功的重载结果再安装。 */
+    private var deferReloadResult = false
 
     @Synchronized
     internal fun reset() {
-        serverRunning = false
+        deferReloadResult = false
+        registries = null
         pending.clear()
         snapshot = Snapshot(emptyMap(), emptyMap())
     }
 
     @Synchronized
-    internal fun acceptReload(manager: ResourceManager) {
-        pending.remove(manager)?.let { snapshot = it }
+    internal fun beginRuntimeReloads() {
+        deferReloadResult = true
     }
 
-    fun get(id: Identifier): NpcSpec? = definition(id)?.spec
+    @Synchronized
+    internal fun useRegistries(registries: HolderLookup.Provider) {
+        this.registries = registries
+    }
 
-    internal fun definition(id: Identifier): NpcDefinition? = snapshot.definitions[id]
+    private fun requireRegistries(): HolderLookup.Provider =
+        checkNotNull(registries) { "NPC registries are not initialized" }
+
+    @Synchronized
+    internal fun completeReload(manager: ResourceManager, success: Boolean) {
+        val next = pending.remove(manager) ?: return
+        if (success) snapshot = next
+    }
+
+    fun get(id: Identifier): NpcSpec? = template(id)?.spec
+
+    internal fun template(id: Identifier): NpcTemplate? = snapshot.templates[id]
 
     fun byPlainName(name: String): NpcSpec? = snapshot.byPlainName[name]
 
@@ -65,11 +76,17 @@ class NpcRegistry(
 
     @Synchronized
     fun register(spec: NpcSpec) {
-        check(spec.id !in snapshot.definitions) { "Duplicate NPC ID: ${spec.id}" }
-        val parser = snapshot.parser ?: NpcParser(items, config(), SkillResources(emptyMap(), emptyMap()), runner)
-        val definitions = LinkedHashMap(snapshot.definitions)
-        definitions[spec.id] = parser.parse(spec)
-        snapshot = buildSnapshot(definitions, parser)
+        check(spec.id !in snapshot.templates) { "Duplicate NPC ID: ${spec.id}" }
+        val parser = snapshot.parser ?: NpcParser(
+            items,
+            requireRegistries(),
+            config(),
+            SkillResources(emptyMap(), emptyMap()),
+            runner,
+        )
+        val templates = LinkedHashMap(snapshot.templates)
+        templates[spec.id] = parser.parse(spec)
+        snapshot = buildSnapshot(templates, parser)
     }
 
     override fun prepare(manager: ResourceManager, profiler: ProfilerFiller): NpcPack =
@@ -81,24 +98,24 @@ class NpcRegistry(
         manager: ResourceManager,
         profiler: ProfilerFiller,
     ) {
-        val parser = NpcParser(items, config(), preparations.skills, runner)
+        val parser = NpcParser(items, requireRegistries(), config(), preparations.skills, runner)
         val next = buildSnapshot(preparations.specs.mapValues { parser.parse(it.value) }, parser)
-        if (serverRunning) pending[manager] = next else snapshot = next
+        if (deferReloadResult) pending[manager] = next else snapshot = next
     }
 
     internal fun load(manager: ResourceManager): Map<Identifier, NpcSpec> = NpcSpecParser(manager).parse()
 
-    private fun buildSnapshot(definitions: Map<Identifier, NpcDefinition>, parser: NpcParser): Snapshot {
+    private fun buildSnapshot(templates: Map<Identifier, NpcTemplate>, parser: NpcParser): Snapshot {
         val byPlainName = LinkedHashMap<String, NpcSpec>()
-        for ((_, definition) in definitions.entries.sortedBy { it.key.toString() }) {
-            val spec = definition.spec
+        for ((_, template) in templates.entries.sortedBy { it.key.toString() }) {
+            val spec = template.spec
             spec.name?.let { name ->
                 if (name.plain !in byPlainName) {
                     byPlainName[name.plain] = spec
                 }
             }
         }
-        return Snapshot(definitions, byPlainName, parser)
+        return Snapshot(templates, byPlainName, parser)
     }
 
     companion object {

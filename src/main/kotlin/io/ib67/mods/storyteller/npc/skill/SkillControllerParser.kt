@@ -3,6 +3,10 @@ package io.ib67.mods.storyteller.npc.skill
 import com.google.gson.JsonObject
 import io.ib67.mods.storyteller.npc.*
 import io.ib67.mods.storyteller.npc.goal.GoalCondition
+import io.ib67.mods.storyteller.util.keysOnly
+import io.ib67.mods.storyteller.util.number
+import io.ib67.mods.storyteller.util.string
+import io.ib67.mods.storyteller.util.text
 import net.minecraft.resources.Identifier
 
 /** 同一次重载中的控制器共享技能条件，以及按动画资源和技能保存的时间轴。 */

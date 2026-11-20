@@ -198,3 +198,4 @@ Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_
 - 玩家状态只存放在 `PlayerState` 中，全局状态只存放在 `StateManager.globalState` 中，其他位置不允许再保存同一份状态。
 - 业务组件使用普通类，依赖通过构造函数注入，在 `Storyteller` 初始化时创建并传递。`CommandTokenRegistry` 与 `TypedKeyMapCodec` 是全局查表，以 `object` 形式存在；其他位置不要新增 `object`。
 - 动作执行表现为 `PlayerState` 的状态更新，保持无状态与原子化；玩家中途离线时不能依赖进程内额外状态。
+- `org.graalvm.polyglot.Value` 只允许出现在读取或执行 JavaScript 的代码里：`StorytellerConfig` 接收 `registerGoal` 与 `registerSkill` 参数的入口、`ScriptGoalFactory` 创建行为实例的代码、`SkillDefinition.fromScript`，以及实现 `ProxyObject` 与 `ProxyArray` 的类。其他 Kotlin 类型通过函数接口、数据类或普通值接收脚本结果，字段和方法签名中不出现 `Value`。

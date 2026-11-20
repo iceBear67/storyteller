@@ -7,6 +7,7 @@ import io.ib67.mods.storyteller.npc.NpcRegistry
 import io.ib67.mods.storyteller.npc.NpcSpec
 import net.minecraft.ChatFormatting
 import net.minecraft.SharedConstants
+import net.minecraft.core.RegistryAccess
 import net.minecraft.network.chat.TextColor
 import net.minecraft.resources.Identifier
 import net.minecraft.server.Bootstrap
@@ -28,12 +29,13 @@ class NpcDialogueTextRendererTest {
     @Test
     fun `npc names replace the speaker and keep the automatic color`() {
         val registry = NpcRegistry()
+        registry.useRegistries(RegistryAccess.EMPTY)
         registry.register(
             NpcSpec(
                 id = Identifier.parse("test:alice"),
                 name = NpcName.parse("&6Alice"),
                 visible = true,
-                modelId = null,
+                model = null,
                 voiceId = NpcSpec.DEFAULT_VOICE,
                 attackCommand = "",
                 interactCommand = "",

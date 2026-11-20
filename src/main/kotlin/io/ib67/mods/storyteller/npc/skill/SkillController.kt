@@ -108,7 +108,7 @@ class SkillController internal constructor(
             return
         }
         current.advance(entity.level().gameTime) { frame ->
-            frame.callback.executeVoid(entity, frame.time.toDouble())
+            frame.callback.invoke(entity, frame.time.toDouble())
             if (entity.isRemoved) current.interrupt()
         }
         if (current === run && !current.isPlaying()) {

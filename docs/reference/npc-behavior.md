@@ -213,7 +213,7 @@ export function configureClerkGoals(config) {
 | --- | --- |
 | `entity` | 当前服务端 `Character`，可以调用公开的实体方法。例如用 `entity.getInventory().getItem(0)` 读取槽位，用 `entity.getTarget()` 取得当前攻击目标。 |
 | `args` | 该条目构造参数的 Gson `JsonObject` 副本，缺省为空对象。用 `args.has("range")` 检查可选字段，`args.get("range").getAsDouble()` 读取数字，`args.getAsJsonObject("controller")` 读取嵌套对象。修改副本只影响本次工厂调用取得的数据。 |
-| `context` | 当前行为实例的 `GoalContext`。`context.query` 提供实体查询，`context.createSkillController(definition)` 用于创建归该实例管理的控制器。 |
+| `context` | 当前行为实例的 `GoalCreationContext`。`context.query` 提供实体查询，`context.createSkillController(definition)` 用于创建归该实例管理的控制器。 |
 
 工厂返回的回调均无参数，可以直接访问闭包中的 `entity`、`args` 和 `context`。
 

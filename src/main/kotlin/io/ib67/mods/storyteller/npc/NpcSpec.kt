@@ -10,11 +10,10 @@ data class NpcSpec(
     val id: Identifier,
     val name: NpcName?,
     val visible: Boolean,
-    val modelId: Identifier?,
+    val model: NpcModelSpec?,
     val voiceId: Identifier,
     val attackCommand: String,
     val interactCommand: String,
-    val gecko: NpcGeckoModel? = null,
     val damageable: Boolean = false,
     val attributes: Map<Holder<Attribute>, Double> = emptyMap(),
     val inventory: List<JsonObject>? = null,
@@ -24,6 +23,12 @@ data class NpcSpec(
     companion object {
         val DEFAULT_VOICE: Identifier = Identifier.parse("minecraft:entity.villager.ambient")
     }
+}
+
+/** 保存 NPC 的外观来源，原版实体类型与 GeckoLib 模型互斥。 */
+sealed interface NpcModelSpec {
+    data class Vanilla(val entityType: Identifier) : NpcModelSpec
+    data class Gecko(val model: NpcGeckoModel) : NpcModelSpec
 }
 
 /** 随 NPC 配置保存 GeckoLib 资源标识符，供服务端解析技能时间轴、客户端加载模型和纹理。 */

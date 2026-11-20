@@ -1,4 +1,4 @@
-package io.ib67.mods.storyteller.npc
+package io.ib67.mods.storyteller.util
 
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject

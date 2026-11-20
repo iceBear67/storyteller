@@ -47,6 +47,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.EndDataP
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStopped
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
 import net.fabricmc.fabric.api.`object`.builder.v1.entity.FabricDefaultAttributeRegistry
+import net.fabricmc.fabric.api.resource.v1.DataResourceLoader
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.commands.synchronization.SingletonArgumentInfo
 import net.minecraft.core.Registry
@@ -115,10 +116,10 @@ class Storyteller : ModInitializer {
         events.listenFabric(ServerStarting {
             debugToggle.reset()
             configLoader.serverRunning = true
-            npcRegistry.serverRunning = true
+            npcRegistry.beginRuntimeReloads()
         })
         events.listenFabric(EndDataPackReload { _, manager, success ->
-            if (success) npcRegistry.acceptReload(manager)
+            npcRegistry.completeReload(manager, success)
         })
         events.listenFabric(ServerStopped {
             debugToggle.reset()
@@ -191,7 +192,10 @@ class Storyteller : ModInitializer {
         val loader = ResourceLoader.get(PackType.SERVER_DATA)
         val dialogScriptsId = Identifier.fromNamespaceAndPath("storyteller", "dialog_scripts")
         loader.registerReloadListener(StorytellerSettingsRegistry.ID, settingsRegistry)
-        loader.registerReloadListener(NpcRegistry.ID, npcRegistry)
+        DataResourceLoader.get().registerReloadListener(NpcRegistry.ID) { registries ->
+            npcRegistry.useRegistries(registries)
+            npcRegistry
+        }
         loader.registerReloadListener(CustomItemRegistry.ID, customItems)
         loader.registerReloadListener(dialogScriptsId, dialogScripts)
         loader.registerReloadListener(ScriptFunctionRegistry.ID, scriptFunctions)

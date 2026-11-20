@@ -2,34 +2,49 @@ package io.ib67.mods.storyteller.npc.skill
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import io.ib67.mods.storyteller.entity.Character
 import io.ib67.mods.storyteller.npc.*
+import io.ib67.mods.storyteller.util.keysOnly
+import io.ib67.mods.storyteller.util.number
+import io.ib67.mods.storyteller.util.string
+import io.ib67.mods.storyteller.util.text
 import java.math.BigDecimal
 import java.math.RoundingMode
 import net.minecraft.resources.Identifier
 import net.minecraft.server.packs.resources.ResourceManager
 import org.graalvm.polyglot.Value
 
+/** 技能时间轴到期时执行的回调，由 [SkillDefinition.fromScript] 从脚本函数创建。 */
+internal fun interface SkillEventCallback {
+    fun invoke(entity: Character, animationTick: Double)
+}
+
 /** 加载数据包或注册脚本技能时创建的动作定义，供引用该技能的控制器将事件回调绑定到模型动画。 */
 internal data class SkillDefinition(
     val clip: String,
     val playback: String,
-    val events: Map<String, Value>,
+    val events: Map<String, SkillEventCallback>,
     val condition: String? = null,
 ) {
     init {
         require(clip.isNotBlank() && playback in setOf("once", "loop")) { "Invalid skill clip or playback: $clip, $playback" }
-        require(events.values.all { it.canExecute() }) { "Skill events must be functions: $clip" }
     }
 
     companion object {
         fun fromScript(value: Value): SkillDefinition {
             require(value.hasMembers() && value.memberKeys.all { it in setOf("clip", "playback", "events", "when") })
+            val clip = requireNotNull(value.getMember("clip")).asString()
             val events = value.getMember("events")
             require(events == null || events.hasMembers())
+            val callbacks = events?.memberKeys?.associateWith { name ->
+                val callback = requireNotNull(events.getMember(name))
+                require(callback.canExecute()) { "Skill events must be functions: $clip" }
+                SkillEventCallback { entity, tick -> callback.executeVoid(entity, tick) }
+            }.orEmpty()
             return SkillDefinition(
-                requireNotNull(value.getMember("clip")).asString(),
+                clip,
                 value.getMember("playback")?.asString() ?: "once",
-                events?.memberKeys?.associateWith(events::getMember).orEmpty(),
+                callbacks,
                 value.getMember("when")?.asString(),
             )
         }
@@ -37,7 +52,7 @@ internal data class SkillDefinition(
 }
 
 /** 时间轴保存的单个事件，以动画开始后的游戏刻记录回调时间，每次播放到达该时间时执行。 */
-internal data class SkillFrame(val time: BigDecimal, val callback: Value)
+internal data class SkillFrame(val time: BigDecimal, val callback: SkillEventCallback)
 
 /** 技能绑定到模型动画后生成的时间轴，按动画资源和技能标识符缓存，供多次播放共用。 */
 internal data class SkillTimeline(val clip: String, val loop: Boolean, val length: BigDecimal, val frames: List<SkillFrame>)

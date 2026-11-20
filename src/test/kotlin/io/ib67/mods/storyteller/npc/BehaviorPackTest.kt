@@ -13,6 +13,7 @@ import java.util.Optional
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import net.minecraft.SharedConstants
+import net.minecraft.core.RegistryAccess
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.server.Bootstrap
@@ -98,6 +99,7 @@ class BehaviorPackTest {
             val items = CustomItemRegistry()
             val config = StorytellerConfigLoader(settings, scripts, runner)
             val npcs = NpcRegistry(items, runner) { config.current }
+            npcs.useRegistries(RegistryAccess.EMPTY)
             val listeners = listOf(settings, scripts, config, items, npcs)
             fun reload() = manager().use { resources ->
                 SimpleReloadInstance.of(resources, listeners, Runnable::run, Runnable::run,
@@ -106,23 +108,25 @@ class BehaviorPackTest {
             reload()
             val id = Identifier.parse("theatre:guard")
             val guard = requireNotNull(npcs.get(id))
+            val guardTemplate = requireNotNull(npcs.template(id))
             val child = requireNotNull(npcs.get(Identifier.parse("theatre:child")))
-            assertEquals(5, npcs.definition(id)!!.goalFactories.size)
+            assertEquals(5, guardTemplate.goals.size)
+            assertEquals(1, guardTemplate.inventory!!.getValue(12).count)
             assertTrue(guard.goals[2].target)
             assertTrue(child.damageable)
             assertEquals(5.0, child.attributes[Attributes.ATTACK_DAMAGE])
             assertEquals(0.3, child.attributes[Attributes.MOVEMENT_SPEED])
-            assertNull(child.gecko)
+            assertTrue(child.model is NpcModelSpec.Vanilla)
             assertTrue(child.inventory!!.isEmpty())
             assertTrue(child.goals.isEmpty())
             config.serverRunning = true
-            npcs.serverRunning = true
+            npcs.beginRuntimeReloads()
             write("theatre/npc/guard.json", """{"name":"Usher","goals":[]}""")
             manager().use { resources ->
                 SimpleReloadInstance.of(resources, listeners, Runnable::run, Runnable::run,
                     CompletableFuture.completedFuture(net.minecraft.util.Unit.INSTANCE)).done().join()
                 assertSame(guard, npcs.get(id))
-                npcs.acceptReload(resources)
+                npcs.completeReload(resources, true)
             }
             val replacement = requireNotNull(npcs.get(id))
             assertEquals("Usher", replacement.name?.plain)
@@ -149,6 +153,7 @@ class BehaviorPackTest {
             val scripts = ScriptFunctionRegistry()
             val config = StorytellerConfigLoader(settings, scripts, runner)
             val npcs = NpcRegistry(runner = runner, config = { config.current })
+            npcs.useRegistries(RegistryAccess.EMPTY)
             manager().use { resources ->
                 SimpleReloadInstance.of(resources, listOf(settings, scripts, config, npcs), Runnable::run, Runnable::run,
                     CompletableFuture.completedFuture(net.minecraft.util.Unit.INSTANCE)).done().join()
@@ -184,7 +189,7 @@ class BehaviorPackTest {
                 val playback = SkillPlayback(timeline, 1000, 1)
                 for (tick in listOf(1000L, 1000, 1001, 1002, 1003, 1004, 1005)) {
                     playback.advance(tick) { frame ->
-                        val event = skill.events.entries.single { it.value == frame.callback }.key
+                        val event = skill.events.entries.single { it.value === frame.callback }.key
                         events.add("${tick - 1000}:$event@${frame.time.toDouble()}")
                     }
                 }

@@ -3,7 +3,8 @@ package io.ib67.mods.storyteller.entity
 import io.ib67.mods.storyteller.npc.NpcRegistry
 import io.ib67.mods.storyteller.npc.NpcSpec
 import io.ib67.mods.storyteller.npc.NpcGeckoModel
-import io.ib67.mods.storyteller.npc.NpcDefinition
+import io.ib67.mods.storyteller.npc.NpcModelSpec
+import io.ib67.mods.storyteller.npc.NpcTemplate
 import com.geckolib.animatable.GeoEntity
 import com.geckolib.animatable.manager.AnimatableManager
 import com.geckolib.util.GeckoLibUtil
@@ -55,17 +56,13 @@ class Character(
 ) : PathfinderMob(type, level), InventoryCarrier, GeoEntity {
 
     private var npcId: Identifier? = null
-    private var appliedDefinition: NpcDefinition? = null
-    private val container: SimpleContainer = object : SimpleContainer(INVENTORY_SIZE) {
-        override fun setChanged() {
-            if (!inventoryInitialized && !isEmpty) inventoryInitialized = true
-        }
-    }
+    private var appliedTemplate: NpcTemplate? = null
     private var inventoryInitialized = false
     private var fillHealth = true
     private val originalAttributes = mutableMapOf<Identifier, Double>()
     private val installed = mutableListOf<Pair<GoalSelector, Goal>>()
     private var originalCanFloat: Boolean? = null
+
     private val animationCache by lazy { GeckoLibUtil.createInstanceCache(this) }
     private var sequence = 0L
     private val activeAnimations = linkedMapOf<String, CharacterAnimationState>()
@@ -83,6 +80,12 @@ class Character(
     val voiceId: Identifier
         get() = spec?.voiceId ?: NpcSpec.DEFAULT_VOICE
 
+    private val container: SimpleContainer = object : SimpleContainer(INVENTORY_SIZE) {
+        override fun setChanged() {
+            if (!inventoryInitialized && !isEmpty) inventoryInitialized = true
+        }
+    }
+
     init {
         isNoAi = true
         isNoGravity = true
@@ -96,7 +99,7 @@ class Character(
     override fun getAnimatableInstanceCache() = animationCache
 
     override fun tick() {
-        if (level() is ServerLevel) refreshSpec()
+        if (level() is ServerLevel) refreshTemplate()
         super.tick()
     }
 
@@ -182,7 +185,7 @@ class Character(
         fillHealth = input.read("Health", Codec.FLOAT).isEmpty
         originalAttributes.clear()
         input.read("StorytellerAttributeBases", BASES_CODEC).ifPresent(originalAttributes::putAll)
-        if (level() is ServerLevel) refreshSpec(force = true)
+        if (level() is ServerLevel) refreshTemplate(force = true)
     }
 
     override fun addAdditionalSaveData(output: ValueOutput) {
@@ -204,8 +207,80 @@ class Character(
                 if (wrapped.isRunning && wrapped.goal in owned) wrapped.stop()
             }
         }
-        appliedDefinition = null
+        appliedTemplate = null
         super.onRemoval(reason)
+    }
+
+    internal fun bindTemplate(template: NpcTemplate) {
+        check(level() is ServerLevel) { "NPC templates are installed on the server" }
+        npcId = template.spec.id
+        clearTemplate()
+        applyTemplate(template)
+        appliedTemplate = template
+    }
+
+    private fun applyTemplate(template: NpcTemplate) {
+        spec = template.spec
+        for ((id, base) in originalAttributes.toMap()) {
+            val attribute = BuiltInRegistries.ATTRIBUTE.get(id).orElseThrow()
+            if (attribute !in template.spec.attributes) {
+                getAttribute(attribute)!!.baseValue = base
+                originalAttributes.remove(id)
+            }
+        }
+        for ((attribute, value) in template.spec.attributes) {
+            val instance = requireNotNull(getAttribute(attribute))
+            originalAttributes.putIfAbsent(attribute.unwrapKey().orElseThrow().identifier(), instance.baseValue)
+            instance.baseValue = value
+        }
+        health = if (fillHealth && Attributes.MAX_HEALTH in template.spec.attributes) {
+            maxHealth
+        } else {
+            minOf(health, maxHealth)
+        }
+        fillHealth = false
+        if (!inventoryInitialized) {
+            template.inventory?.let { slots ->
+                slots.forEach { (slot, stack) -> container.setItem(slot, stack.copy()) }
+                inventoryInitialized = true
+            }
+        }
+        val mobile = template.spec.goals.isNotEmpty()
+        applyTemplateMovement(mobile)
+        if (mobile) {
+            template.spec.goals.forEachIndexed { index, goal ->
+                val selector = selectorFor(goal.target)
+                val behavior = template.goals[index](this)
+                selector.addGoal(goal.priority, behavior)
+                installed.add(selector to behavior)
+            }
+        }
+        syncTemplateData(template.spec)
+    }
+
+    private fun clearTemplate() {
+        clearGoals()
+        for ((id, base) in originalAttributes.toMap()) {
+            val attribute = BuiltInRegistries.ATTRIBUTE.get(id).orElseThrow()
+            getAttribute(attribute)!!.baseValue = base
+            originalAttributes.remove(id)
+        }
+        health = minOf(health, maxHealth)
+        spec = null
+        applyTemplateMovement(false)
+        syncTemplateData(null)
+    }
+
+    private fun refreshTemplate(force: Boolean = false) {
+        val template = npcId?.let(npcs::template)
+        if (!force && template === appliedTemplate) {
+            return
+        }
+        clearTemplate()
+        if (template != null) {
+            applyTemplate(template)
+        }
+        appliedTemplate = template
     }
 
     private fun clearGoals() {
@@ -219,59 +294,34 @@ class Character(
         originalCanFloat = null
     }
 
-    private fun refreshSpec(force: Boolean = false) {
-        val definition = npcId?.let(npcs::definition)
-        if (!force && definition === appliedDefinition) {
-            return
-        }
-        clearGoals()
-        val current = definition?.spec
-        spec = current
-        val attributes = current?.attributes.orEmpty()
-        for ((id, base) in originalAttributes.toMap()) {
-            val attribute = BuiltInRegistries.ATTRIBUTE.get(id).orElseThrow()
-            if (attribute !in attributes) {
-                getAttribute(attribute)!!.baseValue = base
-                originalAttributes.remove(id)
-            }
-        }
-        for ((attribute, value) in attributes) {
-            val instance = requireNotNull(getAttribute(attribute))
-            originalAttributes.putIfAbsent(attribute.unwrapKey().orElseThrow().identifier(), instance.baseValue)
-            instance.baseValue = value
-        }
-        health = if (fillHealth && Attributes.MAX_HEALTH in attributes) maxHealth else minOf(health, maxHealth)
-        if (current != null) {
-            fillHealth = false
-            if (!inventoryInitialized) definition.inventoryFactory?.let { factory ->
-                factory(this).forEach(container::setItem)
-                inventoryInitialized = true
-            }
-        }
-        val mobile = !current?.goals.isNullOrEmpty()
+    private fun selectorFor(target: Boolean): GoalSelector = if (target) targetSelector else goalSelector
+
+    private fun applyTemplateMovement(mobile: Boolean) {
         entityData.set(DATA_MOBILE, mobile)
-        entityData.set(DATA_DAMAGEABLE, current?.damageable == true)
         noPhysics = !mobile
         isNoAi = !mobile
         isNoGravity = !mobile
-        if (mobile) {
-            originalCanFloat = navigation.canFloat()
-            for ((index, factory) in definition.goalFactories.withIndex()) {
-                val entry = current.goals[index]
-                val selector = if (entry.target) targetSelector else goalSelector
-                val goal = factory(this)
-                selector.addGoal(entry.priority, goal)
-                installed.add(selector to goal)
-            }
-        }
-        appliedDefinition = definition
-        entityData.set(DATA_GECKO, current?.gecko?.let { "${it.geometry}|${it.texture}|${it.animations}" }.orEmpty())
-        entityData.set(DATA_MODEL, current?.modelId?.toString().orEmpty())
-        entityData.set(DATA_NPC_NAME, Optional.ofNullable(current?.name?.component))
-        isInvisible = current?.visible == false
+        if (mobile) originalCanFloat = navigation.canFloat()
+    }
+
+    private fun syncTemplateData(spec: NpcSpec?) {
+        val gecko = (spec?.model as? NpcModelSpec.Gecko)?.model
+        val modelId = (spec?.model as? NpcModelSpec.Vanilla)?.entityType
+        entityData.set(DATA_GECKO, gecko?.let { "${it.geometry}|${it.texture}|${it.animations}" }.orEmpty())
+        entityData.set(DATA_MODEL, modelId?.toString().orEmpty())
+        entityData.set(DATA_NPC_NAME, Optional.ofNullable(spec?.name?.component))
+        entityData.set(DATA_DAMAGEABLE, spec?.damageable == true)
+        isInvisible = spec?.visible == false
     }
 
     companion object {
+        internal fun fromTemplate(
+            type: EntityType<Character>,
+            level: Level,
+            registry: NpcRegistry,
+            template: NpcTemplate,
+        ): Character = Character(type, level, registry).also { it.bindTemplate(template) }
+
         private val ANIMATION_JSON = Gson()
         const val INVENTORY_SIZE = 27
         internal val ATTRIBUTE_DEFAULTS = Mob.createMobAttributes().add(Attributes.ATTACK_DAMAGE).build()

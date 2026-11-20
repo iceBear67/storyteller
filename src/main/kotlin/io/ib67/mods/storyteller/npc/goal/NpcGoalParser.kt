@@ -5,6 +5,11 @@ import io.ib67.mods.storyteller.entity.Character
 import io.ib67.mods.storyteller.npc.*
 import io.ib67.mods.storyteller.npc.skill.ControllerDefinition
 import io.ib67.mods.storyteller.npc.skill.SkillControllerParser
+import io.ib67.mods.storyteller.util.boolean
+import io.ib67.mods.storyteller.util.keysOnly
+import io.ib67.mods.storyteller.util.number
+import io.ib67.mods.storyteller.util.string
+import io.ib67.mods.storyteller.util.text
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.Identifier
@@ -14,13 +19,12 @@ import net.minecraft.world.entity.ai.goal.*
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal
 import net.minecraft.world.entity.player.Player
-import org.graalvm.polyglot.Value
 
 private typealias GoalFactory = (Character) -> Goal
 
 /** 同一批 NPC 定义共用脚本与控制器解析器，每项行为各自产生角色工厂。 */
 internal class NpcGoalParser(
-    scripts: Map<Identifier, Value>,
+    scripts: Map<Identifier, ScriptGoalFactory>,
     private val controllers: SkillControllerParser,
     private val compileCondition: (expression: String, location: String) -> GoalCondition,
 ) {
@@ -48,7 +52,8 @@ internal class NpcGoalParser(
     fun parse(npc: NpcSpec, order: Int, goal: NpcGoalSpec): GoalFactory {
         val location = "${npc.id}/goals/$order (${goal.type})"
         val parser = requireNotNull(parsers[goal.type]) { "Unknown goal in $location" }
-        return parser(Arguments(goal.args, npc.gecko, order, location))
+        val gecko = (npc.model as? NpcModelSpec.Gecko)?.model
+        return parser(Arguments(goal.args, gecko, order, location))
     }
 
     private fun speed(args: JsonObject, location: String): Double =
@@ -113,15 +118,15 @@ internal class NpcGoalParser(
     private fun scriptGoal(
         args: JsonObject,
         order: Int,
-        factory: Value,
+        factory: ScriptGoalFactory,
         parseController: (JsonObject) -> ControllerDefinition,
     ): GoalFactory {
         val cache = mutableMapOf<JsonObject, ControllerDefinition>()
         return { mob ->
-            val context = GoalContext(mob, order) { json ->
+            val context = GoalCreationContext(mob, order) { json ->
                 cache[json] ?: parseController(json).also { cache[json.deepCopy()] = it }
             }
-            ScriptGoal(mob, args, context, factory)
+            factory.create(mob, args, context)
         }
     }
 }

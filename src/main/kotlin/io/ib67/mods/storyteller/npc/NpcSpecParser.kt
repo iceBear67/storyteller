@@ -3,6 +3,11 @@ package io.ib67.mods.storyteller.npc
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import io.ib67.mods.storyteller.entity.Character
+import io.ib67.mods.storyteller.util.boolean
+import io.ib67.mods.storyteller.util.keysOnly
+import io.ib67.mods.storyteller.util.number
+import io.ib67.mods.storyteller.util.string
+import io.ib67.mods.storyteller.util.text
 import net.minecraft.core.Holder
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.Identifier
@@ -17,11 +22,10 @@ internal class NpcSpecParser(private val manager: ResourceManager) {
         val name: NpcName?,
         val extendsId: Identifier?,
         val visible: Boolean?,
-        val modelId: Identifier?,
+        val model: NpcModelSpec?,
         val voiceId: Identifier?,
         val attackCommand: String?,
         val interactCommand: String?,
-        val gecko: NpcGeckoModel?,
         val damageable: Boolean?,
         val fields: JsonObject,
     )
@@ -59,14 +63,13 @@ internal class NpcSpecParser(private val manager: ResourceManager) {
     private fun resolveFields(id: Identifier, raw: RawSpec, parent: NpcSpec?): NpcSpec {
         val name = raw.name ?: parent?.name
         val visible = raw.visible ?: parent?.visible ?: true
-        val modelId = if (raw.gecko == null) raw.modelId ?: parent?.modelId else null
-        val gecko = if (raw.modelId == null) raw.gecko ?: parent?.gecko else null
+        val model = raw.model ?: parent?.model
         val voiceId = raw.voiceId ?: parent?.voiceId ?: NpcSpec.DEFAULT_VOICE
         val attackCommand = raw.attackCommand ?: parent?.attackCommand ?: ""
         val interactCommand = raw.interactCommand ?: parent?.interactCommand ?: ""
-        if (modelId != null) {
-            check(BuiltInRegistries.ENTITY_TYPE.containsKey(modelId)) {
-                "Unknown entity type for NPC $id: $modelId"
+        if (model is NpcModelSpec.Vanilla) {
+            check(BuiltInRegistries.ENTITY_TYPE.containsKey(model.entityType)) {
+                "Unknown entity type for NPC $id: ${model.entityType}"
             }
         }
         check(BuiltInRegistries.SOUND_EVENT.containsKey(voiceId)) {
@@ -75,8 +78,19 @@ internal class NpcSpecParser(private val manager: ResourceManager) {
         val attributes = parseAttributes(id, raw.fields.getAsJsonObject("attributes"), parent?.attributes.orEmpty())
         val goals = raw.fields.getAsJsonArray("goals")?.map { parseGoal(id, it.asJsonObject) } ?: parent?.goals.orEmpty()
         val inventory = raw.fields.getAsJsonArray("inventory")?.map { it.asJsonObject } ?: parent?.inventory
-        return NpcSpec(id, name, visible, modelId, voiceId, attackCommand, interactCommand,
-            gecko, raw.damageable ?: parent?.damageable ?: false, attributes, inventory, goals)
+        return NpcSpec(
+            id = id,
+            name = name,
+            visible = visible,
+            model = model,
+            voiceId = voiceId,
+            attackCommand = attackCommand,
+            interactCommand = interactCommand,
+            damageable = raw.damageable ?: parent?.damageable ?: false,
+            attributes = attributes,
+            inventory = inventory,
+            goals = goals,
+        )
     }
 
     private fun parseAttributes(
@@ -114,23 +128,31 @@ internal class NpcSpecParser(private val manager: ResourceManager) {
             element.asBoolean
         }
         val voiceId = stringField(json, "voice", context)?.let(Identifier::parse)
-        val model = objectField(json, "model", context)
-        val modelId = model?.let { model ->
-            val modelContext = "model in $context"
-            checkKeys(model, MODEL_FIELDS, modelContext)
-            require(model.has("id") != model.has("gecko")) { "Expected one model in $context" }
-            stringField(model, "id", modelContext)?.let(Identifier::parse)
-        }
-        val gecko = model?.getAsJsonObject("gecko")?.let {
-            it.keysOnly("geometry", "texture", "animations")
-            NpcGeckoModel(Identifier.parse(it.string("geometry")), Identifier.parse(it.string("texture")), Identifier.parse(it.string("animations")))
-        }
+        val model = objectField(json, "model", context)?.let { parseModel(it, context) }
         val events = objectField(json, "events", context)
         val eventsContext = "events in $context"
         events?.let { checkKeys(it, EVENT_FIELDS, eventsContext) }
         val attackCommand = events?.let { stringField(it, "attack", eventsContext) }
         val interactCommand = events?.let { stringField(it, "interact", eventsContext) }
-        return RawSpec(name, extendsId, visible, modelId, voiceId, attackCommand, interactCommand, gecko, json.get("damageable")?.boolean(), json)
+        return RawSpec(name, extendsId, visible, model, voiceId, attackCommand, interactCommand, json.get("damageable")?.boolean(), json)
+    }
+
+    private fun parseModel(model: JsonObject, context: String): NpcModelSpec {
+        val modelContext = "model in $context"
+        checkKeys(model, MODEL_FIELDS, modelContext)
+        require(model.has("id") != model.has("gecko")) { "Expected one model in $context" }
+        if (model.has("id")) {
+            return NpcModelSpec.Vanilla(Identifier.parse(requireNotNull(stringField(model, "id", modelContext))))
+        }
+        val gecko = model.getAsJsonObject("gecko")
+        gecko.keysOnly("geometry", "texture", "animations")
+        return NpcModelSpec.Gecko(
+            NpcGeckoModel(
+                Identifier.parse(gecko.string("geometry")),
+                Identifier.parse(gecko.string("texture")),
+                Identifier.parse(gecko.string("animations")),
+            ),
+        )
     }
 
     private fun npcId(identifier: Identifier): Identifier =

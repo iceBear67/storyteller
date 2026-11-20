@@ -5,6 +5,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Optional
 import net.minecraft.SharedConstants
+import net.minecraft.core.RegistryAccess
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.server.Bootstrap
@@ -22,7 +23,7 @@ import org.junit.jupiter.api.Test
 
 class NpcRegistryTest {
 
-    private val registry = NpcRegistry()
+    private val registry = NpcRegistry().also { it.useRegistries(RegistryAccess.EMPTY) }
 
     companion object {
         @JvmStatic
@@ -80,7 +81,7 @@ class NpcRegistryTest {
                 val child = specs.getValue(Identifier.parse("test:child"))
                 assertEquals("Elder", child.name?.plain)
                 assertEquals(true, child.visible)
-                assertEquals(Identifier.parse("minecraft:villager"), child.modelId)
+                assertEquals(Identifier.parse("minecraft:villager"), (child.model as NpcModelSpec.Vanilla).entityType)
                 assertEquals(Identifier.parse("minecraft:entity.villager.ambient"), child.voiceId)
                 assertEquals("say attack", child.attackCommand)
                 assertEquals("say interact", child.interactCommand)
@@ -98,7 +99,7 @@ class NpcRegistryTest {
 
             withManager(root) { manager ->
                 val spec = registry.load(manager).getValue(Identifier.parse("test:plain"))
-                assertNull(spec.modelId)
+                assertNull(spec.model)
                 assertEquals(NpcSpec.DEFAULT_VOICE, spec.voiceId)
                 assertEquals("", spec.attackCommand)
                 assertEquals("", spec.interactCommand)
@@ -197,12 +198,18 @@ class NpcRegistryTest {
     }
 
     @Test
+    fun `manual registration requires registries`() {
+        val uninitialized = NpcRegistry()
+        assertThrows(IllegalStateException::class.java) { uninitialized.register(spec("test:first")) }
+    }
+
+    @Test
     fun `register exposes specs by id and plain name`() {
         val spec = NpcSpec(
             id = Identifier.parse("test:elder"),
             name = NpcName.parse("&6Elder"),
             visible = true,
-            modelId = null,
+            model = null,
             voiceId = NpcSpec.DEFAULT_VOICE,
             attackCommand = "",
             interactCommand = "",
@@ -242,7 +249,7 @@ class NpcRegistryTest {
             id = Identifier.parse(id),
             name = NpcName.parse("Same"),
             visible = true,
-            modelId = null,
+            model = null,
             voiceId = NpcSpec.DEFAULT_VOICE,
             attackCommand = "",
             interactCommand = "",

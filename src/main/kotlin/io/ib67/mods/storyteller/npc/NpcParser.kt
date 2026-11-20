@@ -9,14 +9,19 @@ import io.ib67.mods.storyteller.npc.skill.SkillControllerParser
 import io.ib67.mods.storyteller.npc.skill.SkillResources
 import io.ib67.mods.storyteller.script.ScriptFunctionRunner
 import io.ib67.mods.storyteller.settings.StorytellerConfig
+import io.ib67.mods.storyteller.util.keysOnly
+import io.ib67.mods.storyteller.util.number
+import io.ib67.mods.storyteller.util.string
+import net.minecraft.core.HolderLookup
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.Identifier
 import net.minecraft.resources.RegistryOps
 import net.minecraft.world.item.ItemStack
 
-/** 使用同一批脚本和资源，为本次重载及后续手动注册的 NPC 创建定义。 */
+/** 使用同一批脚本和资源，为本次重载及后续手动注册的 NPC 创建模板。 */
 internal class NpcParser(
     private val items: CustomItemRegistry,
+    private val registryAccess: HolderLookup.Provider,
     config: StorytellerConfig,
     resources: SkillResources,
     runner: ScriptFunctionRunner,
@@ -28,13 +33,13 @@ internal class NpcParser(
         compileCondition,
     )
 
-    fun parse(spec: NpcSpec): NpcDefinition {
-        val factories = spec.goals.mapIndexed { order, goal -> goals.parse(spec, order, goal) }
-        return NpcDefinition(spec, factories, spec.inventory?.let { parseInventory(spec.id, it) })
+    fun parse(spec: NpcSpec): NpcTemplate {
+        val templateGoals = spec.goals.mapIndexed { order, goal -> goals.parse(spec, order, goal) }
+        return NpcTemplate(spec, templateGoals, spec.inventory?.let { parseInventory(spec.id, it) })
     }
 
-    private fun parseInventory(id: Identifier, entries: List<JsonObject>): (Character) -> Map<Int, ItemStack> {
-        val slots = mutableMapOf<Int, (Character) -> ItemStack>()
+    private fun parseInventory(id: Identifier, entries: List<JsonObject>): Map<Int, ItemStack> {
+        val slots = mutableMapOf<Int, ItemStack>()
         for (entry in entries) {
             entry.keysOnly("slot", "stack", "customItem", "count")
             val slot = requireNotNull(entry.get("slot")).number().intValueExact()
@@ -47,27 +52,25 @@ internal class NpcParser(
                 parseCustomItem(entry, id)
             }
         }
-        return { entity -> slots.mapValues { it.value(entity) } }
+        return slots
     }
 
-    private fun parseStack(json: JsonObject, npc: Identifier, slot: Int): (Character) -> ItemStack {
+    private fun parseStack(json: JsonObject, npc: Identifier, slot: Int): ItemStack {
         val item = Identifier.parse(json.string("id"))
         require(BuiltInRegistries.ITEM.containsKey(item) && item.toString() != "minecraft:air") {
             "Invalid inventory item $item in $npc, slot $slot"
         }
         require((json.get("count")?.number()?.intValueExact() ?: 1) > 0) { "Invalid item count in $npc, slot $slot" }
-        return { entity ->
-            val ops = RegistryOps.create(JsonOps.INSTANCE, entity.registryAccess())
-            val stack = ItemStack.CODEC.parse(ops, json).getOrThrow()
-            ItemStack.validateStrict(stack).getOrThrow()
-        }
+        val ops = RegistryOps.create(JsonOps.INSTANCE, registryAccess)
+        val stack = ItemStack.CODEC.parse(ops, json).getOrThrow()
+        return ItemStack.validateStrict(stack).getOrThrow()
     }
 
-    private fun parseCustomItem(entry: JsonObject, npc: Identifier): (Character) -> ItemStack {
+    private fun parseCustomItem(entry: JsonObject, npc: Identifier): ItemStack {
         val id = Identifier.parse(entry.string("customItem"))
         val item = requireNotNull(items.get(id)) { "Unknown custom item $id in $npc" }
         val count = entry.get("count")?.number()?.intValueExact() ?: 1
         require(count > 0)
-        return { entity -> item.createStack(count, RegistryOps.create(JsonOps.INSTANCE, entity.registryAccess())) }
+        return item.createStack(count, RegistryOps.create(JsonOps.INSTANCE, registryAccess))
     }
 }
