@@ -52,6 +52,9 @@ loom {
 
 repositories {
     mavenCentral()
+    maven("https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/") {
+        content { includeGroup("com.geckolib") }
+    }
     maven {
         name = "kalculosSnapshots"
         url = uri("https://repo.sfclub.cc/snapshots")
@@ -71,6 +74,7 @@ dependencies {
     implementation("net.fabricmc:fabric-language-kotlin:${project.property("kotlin_loader_version")}")
 
     implementation("net.fabricmc.fabric-api:fabric-api:${project.property("fabric_version")}")
+    implementation("com.geckolib:geckolib-fabric-${project.property("minecraft_version")}:${project.property("geckolib_version")}")
     val kiwiVersion = "1.2.5-SNAPSHOT"
     implementation("io.ib67.kiwi:event:$kiwiVersion")
     include("io.ib67.kiwi:event:$kiwiVersion")
@@ -95,6 +99,7 @@ tasks.processResources {
     inputs.property("version", project.version)
     inputs.property("minecraft_version", project.property("minecraft_version"))
     inputs.property("loader_version", project.property("loader_version"))
+    inputs.property("geckolib_version", project.property("geckolib_version"))
     inputs.property("kotlin_loader_version", project.property("kotlin_loader_version"))
     filteringCharset = "UTF-8"
 
@@ -103,6 +108,7 @@ tasks.processResources {
             "version" to project.version,
             "minecraft_version" to project.property("minecraft_version")!!,
             "loader_version" to project.property("loader_version")!!,
+            "geckolib_version" to project.property("geckolib_version")!!,
             "kotlin_loader_version" to project.property("kotlin_loader_version")!!
         )
     }

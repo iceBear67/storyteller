@@ -141,6 +141,9 @@ func buildWorkspace(options buildOptions) ([]string, error) {
 	if err := datapack.NewPipeline(itemrewrite.New()).Run(data); err != nil {
 		return nil, err
 	}
+	if err := datapack.ExportAnimations(data, assets); err != nil {
+		return nil, err
+	}
 	packs := []struct {
 		name     string
 		prefix   string

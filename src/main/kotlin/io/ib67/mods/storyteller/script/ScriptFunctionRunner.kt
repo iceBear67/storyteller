@@ -1,6 +1,7 @@
 package io.ib67.mods.storyteller.script
 
 import io.ib67.mods.storyteller.KnownKeys
+import io.ib67.mods.storyteller.npc.goal.GoalCondition
 import io.ib67.mods.storyteller.settings.StorytellerConfig
 import io.ib67.mods.storyteller.state.PlayerState
 import io.ib67.mods.storyteller.state.StateView
@@ -67,6 +68,12 @@ class ScriptFunctionRunner : AutoCloseable {
 
     fun runConfig(script: ScriptFunction, config: StorytellerConfig) {
         functionFor(script).execute(config)
+    }
+
+    internal fun compileGoalCondition(expression: String, location: String): GoalCondition {
+        val code = "(entity, query, controller, playback) => (\n$expression\n)"
+        val closure = context.value.eval(Source.newBuilder("js", code, location).buildLiteral())
+        return closure.`as`(GoalCondition::class.java)
     }
 
     private fun arguments(
@@ -147,6 +154,7 @@ class ScriptFunctionRunner : AutoCloseable {
 
         val hostAccess: HostAccess = HostAccess.newBuilder()
             .allowPublicAccess(true)
+            .allowImplementations(GoalCondition::class.java)
             .denyAccess(Class::class.java)
             .denyAccess(ClassLoader::class.java)
             .denyAccess(Runtime::class.java)

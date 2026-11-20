@@ -14,6 +14,37 @@ type generatedMetadata struct {
 	Pack map[string]json.RawMessage `json:"pack"`
 }
 
+func TestBuildExportsSkillAnimationAndPreservesServerEvents(t *testing.T) {
+	const animation = `{"animations":{"wave":{"bones":{},"timeline":{"0.425":["storyteller:emit raise","storyteller:emit wave"]}}}}`
+	dir := createWorkspace(t, map[string]string{
+		"pack.mcmeta":                         validPackMetadata,
+		"assets/demo/lang/en_us.json":         "{}",
+		"data/demo/animation/guard/wave.json": animation,
+	})
+	if output, err := runCommand(t, "build", dir); err != nil {
+		t.Fatalf("build failed: %v (%s)", err, output)
+	}
+	data := readArchive(t, filepath.Join(dir, "build", "data.zip"))
+	if data["data/demo/animation/guard/wave.json"] != animation {
+		t.Fatal("server animation lost its ordered timeline")
+	}
+	assets := readArchive(t, filepath.Join(dir, "build", "assets.zip"))
+	client := assets["assets/demo/geckolib/animations/guard/wave.json"]
+	if !strings.Contains(client, `"0.425":"storyteller:emit raise\nstoryteller:emit wave"`) {
+		t.Fatalf("unexpected client timeline %s", client)
+	}
+	target := filepath.Join(dir, "assets/demo/geckolib/animations/guard/wave.animation.json")
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte(animation), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCommand(t, "build", dir); err == nil || !strings.Contains(err.Error(), "conflicts with") {
+		t.Fatalf("expected conflicting animation names, got %v", err)
+	}
+}
+
 func TestBuildCreatesArchives(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
 		"pack.mcmeta":                 validPackMetadata,

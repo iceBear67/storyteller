@@ -2,6 +2,21 @@ package io.ib67.mods.storyteller.entity
 
 import io.ib67.mods.storyteller.npc.NpcRegistry
 import io.ib67.mods.storyteller.npc.NpcSpec
+import io.ib67.mods.storyteller.npc.NpcGeckoModel
+import io.ib67.mods.storyteller.npc.NpcDefinition
+import com.geckolib.animatable.GeoEntity
+import com.geckolib.animatable.manager.AnimatableManager
+import com.geckolib.util.GeckoLibUtil
+import com.google.gson.Gson
+import com.mojang.serialization.Codec
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.world.ContainerHelper
+import net.minecraft.world.SimpleContainer
+import net.minecraft.world.entity.PathfinderMob
+import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.entity.ai.goal.Goal
+import net.minecraft.world.entity.ai.goal.GoalSelector
+import net.minecraft.world.entity.npc.InventoryCarrier
 import java.util.Optional
 import net.minecraft.network.chat.Component
 import net.minecraft.network.syncher.EntityDataAccessor
@@ -21,14 +36,43 @@ import net.minecraft.world.level.storage.ValueInput
 import net.minecraft.world.level.storage.ValueOutput
 import net.minecraft.world.phys.Vec3
 
+/** 服务端在动画开始时创建并同步给客户端的播放记录，包含起始游戏刻，播放结束时从活动列表移除。 */
+data class CharacterAnimationState(
+    val name: String,
+    val clip: String,
+    val sequence: Long,
+    val start: Long,
+    val loop: Boolean,
+    val duration: Double,
+    val order: Int,
+    val localOrder: Int,
+)
+
 class Character(
     type: EntityType<Character>,
     level: Level,
     private val npcs: NpcRegistry,
-) : Mob(type, level) {
+) : PathfinderMob(type, level), InventoryCarrier, GeoEntity {
 
     private var npcId: Identifier? = null
-    private var appliedSpec: NpcSpec? = null
+    private var appliedDefinition: NpcDefinition? = null
+    private val container: SimpleContainer = object : SimpleContainer(INVENTORY_SIZE) {
+        override fun setChanged() {
+            if (!inventoryInitialized && !isEmpty) inventoryInitialized = true
+        }
+    }
+    private var inventoryInitialized = false
+    private var fillHealth = true
+    private val originalAttributes = mutableMapOf<Identifier, Double>()
+    private val installed = mutableListOf<Pair<GoalSelector, Goal>>()
+    private var originalCanFloat: Boolean? = null
+    private val animationCache by lazy { GeckoLibUtil.createInstanceCache(this) }
+    private var sequence = 0L
+    private val activeAnimations = linkedMapOf<String, CharacterAnimationState>()
+    var animations: List<CharacterAnimationState> = emptyList()
+        private set
+    var geckoModel: NpcGeckoModel? = null
+        private set
 
     internal var spec: NpcSpec? = null
         private set
@@ -47,10 +91,13 @@ class Character(
     }
 
     override fun registerGoals() {}
+    override fun getInventory() = container
+    override fun registerControllers(controllers: AnimatableManager.ControllerRegistrar) {}
+    override fun getAnimatableInstanceCache() = animationCache
 
     override fun tick() {
+        if (level() is ServerLevel) refreshSpec()
         super.tick()
-        refreshSpec()
     }
 
     internal fun effectivePlainName(): String? =
@@ -78,9 +125,49 @@ class Character(
         super.defineSynchedData(builder)
         builder.define(DATA_MODEL, "")
         builder.define(DATA_NPC_NAME, Optional.empty())
+        builder.define(DATA_GECKO, "")
+        builder.define(DATA_ANIMATIONS, "[]")
+        builder.define(DATA_MOBILE, false)
+        builder.define(DATA_DAMAGEABLE, false)
+    }
+
+    override fun onSyncedDataUpdated(key: EntityDataAccessor<*>) {
+        super.onSyncedDataUpdated(key)
+        when (key) {
+            DATA_GECKO -> {
+                val model = entityData.get(DATA_GECKO)
+                geckoModel = if (model.isEmpty()) null else model.split('|').map(Identifier::parse).let {
+                    NpcGeckoModel(it[0], it[1], it[2])
+                }
+            }
+            DATA_ANIMATIONS -> {
+                animations = ANIMATION_JSON.fromJson(entityData.get(DATA_ANIMATIONS), Array<CharacterAnimationState>::class.java).asList()
+            }
+            DATA_MOBILE -> noPhysics = !entityData.get(DATA_MOBILE)
+        }
+    }
+
+    internal fun beginAnimation(name: String, clip: String, now: Long, loop: Boolean, duration: Double, order: Int, localOrder: Int): Long {
+        val key = "$order/$name"
+        activeAnimations[key] = CharacterAnimationState(key, clip, ++sequence, now, loop, duration, order, localOrder)
+        syncAnimations()
+        return sequence
+    }
+
+    internal fun endAnimation(name: String, order: Int, sequence: Long) {
+        val key = "$order/$name"
+        if (activeAnimations[key]?.sequence != sequence) return
+        activeAnimations.remove(key)
+        syncAnimations()
+    }
+
+    private fun syncAnimations() {
+        val ordered = activeAnimations.values.sortedWith(compareBy({ it.order }, { it.localOrder }))
+        entityData.set(DATA_ANIMATIONS, ANIMATION_JSON.toJson(ordered))
     }
 
     override fun readAdditionalSaveData(input: ValueInput) {
+        clearGoals()
         super.readAdditionalSaveData(input)
         isNoAi = true
         isNoGravity = true
@@ -88,29 +175,111 @@ class Character(
         noPhysics = true
         val rawId = input.getStringOr("npc", "")
         npcId = if (rawId.isEmpty()) null else Identifier.parse(rawId)
-        refreshSpec()
+        val saved = input.child("StorytellerInventory")
+        inventoryInitialized = saved.isPresent
+        container.clearContent()
+        saved.ifPresent { ContainerHelper.loadAllItems(it, container.items) }
+        fillHealth = input.read("Health", Codec.FLOAT).isEmpty
+        originalAttributes.clear()
+        input.read("StorytellerAttributeBases", BASES_CODEC).ifPresent(originalAttributes::putAll)
+        if (level() is ServerLevel) refreshSpec(force = true)
     }
 
     override fun addAdditionalSaveData(output: ValueOutput) {
         super.addAdditionalSaveData(output)
         npcId?.let { output.putString("npc", it.toString()) }
+        if (inventoryInitialized || !container.isEmpty) ContainerHelper.saveAllItems(output.child("StorytellerInventory"), container.items)
+        if (originalAttributes.isNotEmpty()) output.store("StorytellerAttributeBases", BASES_CODEC, originalAttributes)
     }
 
-    override fun hurtServer(level: ServerLevel, source: DamageSource, amount: Float): Boolean = false
+    override fun fireImmune() = !entityData.get(DATA_DAMAGEABLE)
+    override fun hurtServer(level: ServerLevel, source: DamageSource, amount: Float): Boolean =
+        spec?.damageable == true && super.hurtServer(level, source, amount)
 
-    private fun refreshSpec() {
-        val current = npcId?.let(npcs::get)
-        if (current === appliedSpec) {
+    override fun onRemoval(reason: RemovalReason) {
+        // Removal may happen inside a goal callback while the selector is iterating.
+        val owned = installed.mapTo(mutableSetOf()) { it.second }
+        for (selector in listOf(targetSelector, goalSelector)) {
+            for (wrapped in selector.availableGoals) {
+                if (wrapped.isRunning && wrapped.goal in owned) wrapped.stop()
+            }
+        }
+        appliedDefinition = null
+        super.onRemoval(reason)
+    }
+
+    private fun clearGoals() {
+        for ((selector, goal) in installed) selector.removeGoal(goal)
+        if (installed.isNotEmpty()) {
+            navigation.stop()
+            target = null
+        }
+        installed.clear()
+        originalCanFloat?.let(navigation::setCanFloat)
+        originalCanFloat = null
+    }
+
+    private fun refreshSpec(force: Boolean = false) {
+        val definition = npcId?.let(npcs::definition)
+        if (!force && definition === appliedDefinition) {
             return
         }
-        appliedSpec = current
+        clearGoals()
+        val current = definition?.spec
         spec = current
+        val attributes = current?.attributes.orEmpty()
+        for ((id, base) in originalAttributes.toMap()) {
+            val attribute = BuiltInRegistries.ATTRIBUTE.get(id).orElseThrow()
+            if (attribute !in attributes) {
+                getAttribute(attribute)!!.baseValue = base
+                originalAttributes.remove(id)
+            }
+        }
+        for ((attribute, value) in attributes) {
+            val instance = requireNotNull(getAttribute(attribute))
+            originalAttributes.putIfAbsent(attribute.unwrapKey().orElseThrow().identifier(), instance.baseValue)
+            instance.baseValue = value
+        }
+        health = if (fillHealth && Attributes.MAX_HEALTH in attributes) maxHealth else minOf(health, maxHealth)
+        if (current != null) {
+            fillHealth = false
+            if (!inventoryInitialized) definition.inventoryFactory?.let { factory ->
+                factory(this).forEach(container::setItem)
+                inventoryInitialized = true
+            }
+        }
+        val mobile = !current?.goals.isNullOrEmpty()
+        entityData.set(DATA_MOBILE, mobile)
+        entityData.set(DATA_DAMAGEABLE, current?.damageable == true)
+        noPhysics = !mobile
+        isNoAi = !mobile
+        isNoGravity = !mobile
+        if (mobile) {
+            originalCanFloat = navigation.canFloat()
+            for ((index, factory) in definition.goalFactories.withIndex()) {
+                val entry = current.goals[index]
+                val selector = if (entry.target) targetSelector else goalSelector
+                val goal = factory(this)
+                selector.addGoal(entry.priority, goal)
+                installed.add(selector to goal)
+            }
+        }
+        appliedDefinition = definition
+        entityData.set(DATA_GECKO, current?.gecko?.let { "${it.geometry}|${it.texture}|${it.animations}" }.orEmpty())
         entityData.set(DATA_MODEL, current?.modelId?.toString().orEmpty())
         entityData.set(DATA_NPC_NAME, Optional.ofNullable(current?.name?.component))
         isInvisible = current?.visible == false
     }
 
     companion object {
+        private val ANIMATION_JSON = Gson()
+        const val INVENTORY_SIZE = 27
+        internal val ATTRIBUTE_DEFAULTS = Mob.createMobAttributes().add(Attributes.ATTACK_DAMAGE).build()
+        private val BASES_CODEC = Codec.unboundedMap(Identifier.CODEC, Codec.DOUBLE)
+        private val DATA_GECKO = SynchedEntityData.defineId(Character::class.java, EntityDataSerializers.STRING)
+        private val DATA_ANIMATIONS = SynchedEntityData.defineId(Character::class.java, EntityDataSerializers.STRING)
+        private val DATA_MOBILE = SynchedEntityData.defineId(Character::class.java, EntityDataSerializers.BOOLEAN)
+        private val DATA_DAMAGEABLE = SynchedEntityData.defineId(Character::class.java, EntityDataSerializers.BOOLEAN)
         private val DATA_MODEL: EntityDataAccessor<String> =
             SynchedEntityData.defineId(Character::class.java, EntityDataSerializers.STRING)
 

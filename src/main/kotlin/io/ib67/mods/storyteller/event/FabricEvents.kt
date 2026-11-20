@@ -44,6 +44,9 @@ internal class FabricEvents(events: EventBus) {
         ServerLifecycleEvents.SERVER_STARTED.register { server ->
             events.publishFabric<ServerLifecycleEvents.ServerStarted> { it.onServerStarted(server) }
         }
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register { server, manager, success ->
+            events.publishFabric<ServerLifecycleEvents.EndDataPackReload> { it.endDataPackReload(server, manager, success) }
+        }
         ServerLifecycleEvents.BEFORE_SAVE.register { server, flush, force ->
             events.publishFabric<ServerLifecycleEvents.BeforeSave> { it.onBeforeSave(server, flush, force) }
         }

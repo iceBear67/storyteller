@@ -23,6 +23,7 @@ class CharacterRenderer(
 ) : EntityRenderer<Character, CharacterRenderState>(context) {
 
     private val skinCache = context.playerSkinRenderCache
+    private val geoRenderer = CharacterGeoRenderer(context)
     private val proxies = mutableMapOf<String, Entity>()
     private var proxyLevel: Level? = null
 
@@ -35,7 +36,18 @@ class CharacterRenderer(
         if (debugState.enabled) {
             state.outlineColor = ARGB.opaque(entity.teamColor)
         }
-        state.proxyState = if (state.visible) extractProxy(entity, state, partialTicks) else null
+        state.geoState = null;
+        state.proxyState = null
+         if (state.visible && entity.geckoModel != null) {
+             state.geoState = geoRenderer.createRenderState(entity, partialTicks).also {
+                it.nameTag = null
+                it.scoreText = null
+                it.outlineColor = state.outlineColor
+            }
+        }
+        if (state.visible && state.geoState == null) {
+            state.proxyState = extractProxy(entity, state, partialTicks)
+        }
         if (!state.visible) {
             state.nameTag = null
         }
@@ -50,6 +62,7 @@ class CharacterRenderer(
         state.proxyState?.let {
             entityRenderDispatcher.submit(it, camera, 0.0, 0.0, 0.0, poseStack, submitNodeCollector)
         }
+        state.geoState?.let { geoRenderer.submit(it, poseStack, submitNodeCollector, camera) }
         super.submit(state, poseStack, submitNodeCollector, camera)
     }
 

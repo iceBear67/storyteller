@@ -43,6 +43,7 @@ import io.ib67.mods.storyteller.state.StateManager
 import net.fabricmc.api.ModInitializer
 import net.fabricmc.fabric.api.command.v2.ArgumentTypeRegistry
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStarting
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.EndDataPackReload
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.ServerStopped
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
 import net.fabricmc.fabric.api.`object`.builder.v1.entity.FabricDefaultAttributeRegistry
@@ -56,7 +57,6 @@ import net.minecraft.resources.ResourceKey
 import net.minecraft.server.packs.PackType
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
-import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.MobCategory
 import org.slf4j.LoggerFactory
 
@@ -65,13 +65,13 @@ internal val LOGGER = LoggerFactory.getLogger("storyteller")
 class Storyteller : ModInitializer {
 
     private val settingsRegistry = StorytellerSettingsRegistry()
-    private val npcRegistry = NpcRegistry()
     private val customItems = CustomItemRegistry()
     private val dialogScripts = DialogScriptRegistry(events, settingsRegistry::load)
     private val stateManager = StateManager(dialogScripts)
     private val scriptFunctions = ScriptFunctionRegistry()
     private val scriptRunner = ScriptFunctionRunner()
     private val configLoader = StorytellerConfigLoader(settingsRegistry, scriptFunctions, scriptRunner)
+    private val npcRegistry = NpcRegistry(customItems, scriptRunner) { configLoader.current }
     private val commandExecutor = CommandExecutor()
     private val interactionComponents = ItemInteractionComponents.register()
     private val actionRenderer = NpcDialogueTextRenderer(npcRegistry)
@@ -115,6 +115,10 @@ class Storyteller : ModInitializer {
         events.listenFabric(ServerStarting {
             debugToggle.reset()
             configLoader.serverRunning = true
+            npcRegistry.serverRunning = true
+        })
+        events.listenFabric(EndDataPackReload { _, manager, success ->
+            if (success) npcRegistry.acceptReload(manager)
         })
         events.listenFabric(ServerStopped {
             debugToggle.reset()
@@ -147,7 +151,7 @@ class Storyteller : ModInitializer {
         val type = registerEntity("character", 0.6f, 1.8f) { type, level ->
             Character(type, level, npcRegistry)
         }
-        FabricDefaultAttributeRegistry.register(type, Mob.createMobAttributes())
+        FabricDefaultAttributeRegistry.register(type, Character.ATTRIBUTE_DEFAULTS)
     }
 
     private fun <T : Entity> registerEntity(
@@ -158,12 +162,11 @@ class Storyteller : ModInitializer {
     ): EntityType<T> {
         val identifier = Identifier.fromNamespaceAndPath("storyteller", id)
         val key = ResourceKey.create(Registries.ENTITY_TYPE, identifier)
-        val type = EntityType.Builder.of(factory, MobCategory.MISC)
+        val builder = EntityType.Builder.of(factory, MobCategory.MISC)
             .sized(width, height)
             .noLootTable()
-            .fireImmune()
-            .build(key)
-        return Registry.register(BuiltInRegistries.ENTITY_TYPE, key, type)
+        if (id != "character") builder.fireImmune()
+        return Registry.register(BuiltInRegistries.ENTITY_TYPE, key, builder.build(key))
     }
 
     override fun onInitialize() {
@@ -196,6 +199,8 @@ class Storyteller : ModInitializer {
         loader.addListenerOrdering(StorytellerSettingsRegistry.ID, dialogScriptsId)
         loader.addListenerOrdering(StorytellerSettingsRegistry.ID, StorytellerConfigLoader.ID)
         loader.addListenerOrdering(ScriptFunctionRegistry.ID, StorytellerConfigLoader.ID)
+        loader.addListenerOrdering(StorytellerConfigLoader.ID, NpcRegistry.ID)
+        loader.addListenerOrdering(CustomItemRegistry.ID, NpcRegistry.ID)
         loader.addListenerOrdering(StorytellerConfigLoader.ID, dialogScriptsId)
     }
 

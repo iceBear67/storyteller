@@ -39,7 +39,10 @@ class CharacterEvents(
         hand: InteractionHand,
         entity: Entity,
         hitResult: EntityHitResult?,
-    ): InteractionResult = handleCharacterInteraction(player, level, entity) { it.spec?.attackCommand.orEmpty() }
+    ): InteractionResult {
+        val result = handleCharacterInteraction(player, level, entity) { it.spec?.attackCommand.orEmpty() }
+        return if (entity is Character && entity.spec?.damageable == true) InteractionResult.PASS else result
+    }
 
     private fun handleCharacterInteraction(
         player: Player,

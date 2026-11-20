@@ -24,6 +24,7 @@
     }
   ],
   "depends": {
+    "geckolib": ">=${geckolib_version}",
     "fabricloader": ">=${loader_version}",
     "fabric-language-kotlin": ">=${kotlin_loader_version}",
     "fabric-api": "*",
