@@ -55,7 +55,7 @@ Minecraft、Fabric 与 GeckoLib 版本集中在 `gradle.properties`：`minecraft
 - `item`：自定义物品定义、注册表、交互组件与事件。
 - `npc`：NPC 定义解析、`NpcRegistry` 与模板；`npc/goal` 行为；`npc/skill` 技能与动画时间轴。
 - `script`：数据包 JavaScript 脚本函数的注册、执行与状态视图。
-- `settings`：`settings.json`、配置脚本加载与 `StorytellerConfig`。
+- `settings`：`settings.json`、配置脚本加载、`StorytellerConfig` 与 `StorytellerGlobalConfig`。
 - `state`：玩家状态、全局状态、视图与 NBT 编解码。
 - `net`：调试状态数据包与广播。
 - `util`：`TypedKey`、`TypedKeyMap`、`EventPublishingMap` 与 JSON 辅助函数。
@@ -68,6 +68,12 @@ Minecraft、Fabric 与 GeckoLib 版本集中在 `gradle.properties`：`minecraft
 - `toolchain/AGENTS.md`：`stc` 与 VS Code 扩展的工作区配置、命令、数据包处理管道与测试工作区。
 
 修改对应子系统时同步更新相关文档。对话脚本的完整文法写在 `DialogParser` 的 KDoc 中，修改解析行为时同步更新该说明与 `DialogParserTest`。
+
+## 全局配置
+
+`config/storyteller.json` 保存与具体世界无关的客户端或服务器配置，由 `StorytellerGlobalConfig.load()` 在启动时读取；文件不存在时写入默认内容。配置对象统一使用 Gson 反序列化，不手写逐字段读取 JSON 的代码。反序列化失败直接抛出异常，让启动失败。
+
+`announceWorld` 默认为 `false`。只有它为 `true` 时才创建 `WorldAnnouncementBroadcaster`；广播仍然需要 `/st debug` 开启，每 20 游戏刻组播一次世界名称与路径。修改配置后需要重启客户端或服务器。
 
 ## 数据包重载
 
@@ -123,7 +129,7 @@ Minecraft、Fabric 与 GeckoLib 版本集中在 `gradle.properties`：`minecraft
 - `interact_trigger`：`runAttack` 与 `runInteract` 在攻击、交互时运行，并阻止原版处理。
 - `block_trigger`：`runPlace` 与 `runBreak` 在实体所在方块的放置、破坏时运行。
 
-`TriggerEvents` 与 `CharacterEvents` 在构造函数中注册回调。`/st debug` 切换全局调试状态，需要游戏管理员权限；`DebugToggled` 通知 `TriggerEvents` 与 `DebugStateBroadcaster`。`DebugStatePayload` 把状态同步到客户端 `DebugState`，`TriggerDebugRenderer` 绘制线框。调试模式下，尚未加载的触发实体在构造时读取当前状态，已加载的实体由 `TriggerEvents` 更新；调试棒可以查看触发实体属性。`WorldAnnouncementBroadcaster` 在调试模式下每 20 游戏刻组播一次世界名称与路径。
+`TriggerEvents` 与 `CharacterEvents` 在构造函数中注册回调。`/st debug` 切换全局调试状态，需要游戏管理员权限；`DebugToggled` 通知 `TriggerEvents` 与 `DebugStateBroadcaster`。`DebugStatePayload` 把状态同步到客户端 `DebugState`，`TriggerDebugRenderer` 绘制线框。调试模式下，尚未加载的触发实体在构造时读取当前状态，已加载的实体由 `TriggerEvents` 更新；调试棒可以查看触发实体属性。`WorldAnnouncementBroadcaster` 仅在 `announceWorld` 开启时创建，调试模式下每 20 游戏刻组播一次世界名称与路径。
 
 ## NPC 与角色
 

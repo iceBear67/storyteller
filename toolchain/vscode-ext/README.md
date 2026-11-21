@@ -35,7 +35,7 @@ Run `Tasks: Run Task` and pick `stc: build --watch` to start `stc build --watch`
 
 ## World selection
 
-With `/st debug` enabled, the Storyteller mod broadcasts the open world name, world directory and game version on `239.255.67.83:25585` through the loopback interface. Run `Storyteller: Select Minecraft World` from the command palette to pick from broadcasts received in the last 10 seconds; the extension writes the selected world directory into `build.watch.outputWorldDir` in the first workspace folder's `.stc/overrides.json`. The path is stored relative to that folder when possible. Broadcasts are only visible when Minecraft runs on the same computer as VS Code.
+With `/st debug` enabled and `"announceWorld": true` in `config/storyteller.json`, the Storyteller mod broadcasts the open world name, world directory and game version on `239.255.67.83:25585` through the loopback interface. Restart Minecraft after changing the config file. Run `Storyteller: Select Minecraft World` from the command palette to pick from broadcasts received in the last 10 seconds; the extension writes the selected world directory into `build.watch.outputWorldDir` in the first workspace folder's `.stc/overrides.json`. The path is stored relative to that folder when possible. Broadcasts are only visible when Minecraft runs on the same computer as VS Code.
 
 ## Development
 

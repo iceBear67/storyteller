@@ -38,6 +38,7 @@ import io.ib67.mods.storyteller.npc.NpcRegistry
 import io.ib67.mods.storyteller.script.ScriptFunctionRegistry
 import io.ib67.mods.storyteller.script.ScriptFunctionRunner
 import io.ib67.mods.storyteller.settings.StorytellerConfigLoader
+import io.ib67.mods.storyteller.settings.StorytellerGlobalConfig
 import io.ib67.mods.storyteller.settings.StorytellerSettingsRegistry
 import io.ib67.mods.storyteller.state.StateManager
 import net.fabricmc.api.ModInitializer
@@ -112,7 +113,9 @@ class Storyteller : ModInitializer {
         )
         ActionCommands(commandExecutor, stateManager, events)
         GiveItemCommand(customItems, events)
-        WorldAnnouncementBroadcaster(events)
+        if (globalConfig.announceWorld) {
+            WorldAnnouncementBroadcaster(events)
+        }
         events.listenFabric(ServerStarting {
             debugToggle.reset()
             configLoader.serverRunning = true
@@ -211,5 +214,6 @@ class Storyteller : ModInitializer {
     companion object {
         val events: EventBus = HierarchyEventBus()
         val debugToggle = DebugToggleEvent(events)
+        val globalConfig = StorytellerGlobalConfig.load()
     }
 }
