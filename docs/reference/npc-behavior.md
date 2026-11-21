@@ -4,6 +4,8 @@
 
 Minecraft 26.3 的客户端和服务端都需要安装 GeckoLib 5.5.7。
 
+NPC 定义放在 `data/<命名空间>/npc/` 下，扩展名为 `.json`，允许子目录。定义 ID 为命名空间加上去掉 `npc/` 前缀与 `.json` 后缀的路径，例如 `data/theatre/npc/boss/clerk.json` 的 ID 是 `theatre:boss/clerk`。NPC 定义、技能文件与动画文件都由 `storyteller:npc_specs` 监听器读取，并在一次重载中一起更新。
+
 将下列内容保存为 `data/theatre/npc/clerk.json`。使用 `/summon storyteller:character ~ ~ ~ {npc:"theatre:clerk"}` 生成角色。
 
 ```json
@@ -38,11 +40,21 @@ Minecraft 26.3 的客户端和服务端都需要安装 GeckoLib 5.5.7。
 }
 ```
 
-`inventory` 使用编号 0 至 26 的槽位。原版物品接受物品定义中的 `components`，自定义物品使用 `{"slot":1,"customItem":"theatre:ticket","count":4}`。实体首次取得模板时填入物品，之后保存实际内容，包括已经取空的物品栏。
+`inventory` 使用编号 0 至 26 的槽位。每条记录必须有 `slot`，取值为 0 至 26 且不能重复，并恰好提供 `stack` 或 `customItem` 之一，记录中不能出现其他字段。`stack` 使用原版物品堆叠格式，包含 `id`、可选的 `count` 与可选的 `components`；`id` 必须是已注册且不为 `minecraft:air` 的物品，`count` 缺省 1 且必须大于零；`stack` 还要通过严格的物品校验，不合法的物品条目会让加载失败；写 `stack` 时记录顶层不能再写 `count`。`customItem` 必须是已注册的自定义物品，条目顶层的 `count` 缺省 1 且必须大于零，例如 `{"slot":1,"customItem":"theatre:ticket","count":4}`。实体首次取得模板时填入物品，之后保存实际内容，包括已经取空的物品栏。
 
-存在 Goal 的角色启用 AI、重力和方块碰撞。设置 `damageable: true` 可以让角色受到原版伤害，玩家攻击时也会运行已配置的 `events.attack`。使用 `attributes` 指定基础属性，例如 `{"minecraft:movement_speed":0.28,"minecraft:attack_damage":5,"minecraft:max_health":30}`。
+存在 Goal 的角色启用 AI、重力和方块碰撞；没有 Goal 的角色关闭 AI、重力与物理推动，保持静止。角色不会被自然清除，不能被推动，不受流体推动，活塞的推动对它无效，也不会触发压力板等方块触发。
 
-`extends` 按属性标识符合并 `attributes`。子定义提供的 `goals` 和 `inventory` 分别替换从父定义继承的整个数组，空数组可以清除继承值。模型整体继承，使用原版外观时写作 `"model":{"id":"minecraft:villager"}`。
+`damageable` 缺省为 `false`。为 `false` 时角色不接受原版伤害，免疫火焰，玩家攻击造成的伤害被取消；为 `true` 时接受原版伤害。`events.attack` 与 `events.interact` 是可选命令字符串，缺省为空，空字符串不执行。玩家攻击或右键角色时，服务端以该玩家为执行者、使用 `@s` 选择器并以 `GAMEMASTER` 权限运行对应命令；旁观玩家不触发，玩家眼睛到角色包围盒的距离须小于实体交互范围属性加 3 格（玩家缺省属性为 3.0，约 6 格）。右键在命令运行后取消原版交互；攻击是否继续造成原版伤害由 `damageable` 决定。
+
+`visible` 缺省为 `true`，为 `false` 时角色不可见，客户端不绘制模型与头顶名称，角色仍可被右键与攻击。`voice` 是声音事件标识符，缺省为 `minecraft:entity.villager.ambient`，必须是已注册的声音事件，否则加载失败。`name` 可以省略，支持 `&` 或 `§` 格式代码；去掉格式代码后的纯文本用于匹配对白说话人，带样式的名称显示在角色头顶，并用于替换对白中的说话人标签。多个定义的纯文本名称相同时，按标识符排序后的第一个生效；名称为空、格式代码悬空或无效时加载失败。
+
+对白动作开始时，服务端以玩家包围盒向外扩展 32 格的范围查找纯文本名称与说话人相同的最近角色，让它转向玩家、挥动主手，并在它的位置播放 `voice`。
+
+使用 `attributes` 指定基础属性，例如 `{"minecraft:movement_speed":0.28,"minecraft:attack_damage":5,"minecraft:max_health":30}`。
+
+`extends` 让子定义继承父定义中没有写出的字段：`name`、`visible`、`model`、`voice`、`events.attack`、`events.interact` 与 `damageable` 都逐项继承。`attributes` 按属性标识符合并，子定义的值覆盖同名属性。子定义提供的 `goals` 与 `inventory` 整体替换父定义的数组，空数组可以清除继承值。
+
+`model` 是可选对象，写入时必须恰好包含 `id` 或 `gecko` 之一。`id` 是已注册的实体类型，未注册会让加载失败；客户端使用该实体的原版外观渲染。`gecko` 必须同时给出 `geometry`、`texture` 与 `animations` 三个标识符，出现其他字段会让加载失败。省略 `model` 时客户端显示默认玩家皮肤，`minecraft:player` 与 `minecraft:mannequin` 也一样；使用原版外观时写作 `"model":{"id":"minecraft:villager"}`。
 
 ## 原版 Goal
 
@@ -50,12 +62,12 @@ Goal 的 `priority` 为非负整数，数值较小的条目优先。同优先级
 
 | 类型 | 构造参数 |
 |---|---|
-| `minecraft:panic` | `speedModifier`，可选 `damageTypeTag`，缺省使用 `minecraft:panic_causes`。需要可受伤的实体。 |
-| `minecraft:melee_attack` | `speedModifier`，可选布尔值 `followEvenIfNotSeen`。配合目标选择器和基础攻击伤害使用。 |
-| `minecraft:hurt_by_target` | 空对象。受到生物伤害后选择反击目标。 |
-| `minecraft:nearest_attackable_target` | `targetType` 为实体类型标识符，可选 `randomInterval`、`mustSee`、`mustReach`。 |
-| `minecraft:random_stroll` | `speedModifier`，可选 `interval`。 |
-| `minecraft:look_at_player` | `distance`，可选 `probability`、`onlyHorizontal`。 |
+| `minecraft:panic` | `speedModifier`（有限正数），可选 `damageTypeTag`，缺省使用 `minecraft:panic_causes`。需要可受伤的实体。 |
+| `minecraft:melee_attack` | `speedModifier`（有限正数），可选布尔值 `followEvenIfNotSeen`（缺省 `false`）。配合目标选择器和基础攻击伤害使用。 |
+| `minecraft:hurt_by_target` | 空对象。受到生物伤害后选择反击目标。需要可受伤的实体。 |
+| `minecraft:nearest_attackable_target` | `targetType` 为已注册的实体类型标识符，未注册会让加载失败；写 `minecraft:player` 时以玩家为目标，其他类型按实体类型匹配。可选 `randomInterval`（缺省 `10`，不小于 0）、`mustSee`（缺省 `true`）、`mustReach`（缺省 `false`）。 |
+| `minecraft:random_stroll` | `speedModifier`（有限正数），可选 `interval`（缺省 `120`，大于 0）。 |
+| `minecraft:look_at_player` | `distance`（有限正数），可选 `probability`（缺省 `0.02`，取值 0 到 1）、`onlyHorizontal`（缺省 `false`）。 |
 | `minecraft:float`、`minecraft:random_look_around` | 空对象。 |
 
 例如，以下守卫会在附近寻找僵尸，使用原版寻路接近当前目标，并按照基础攻击伤害进行近战攻击。`targetType` 指定要寻找的生物，`speedModifier` 是寻路速度倍率。
@@ -75,6 +87,8 @@ Goal 的 `priority` 为非负整数，数值较小的条目优先。同优先级
 ## 动画与关键帧
 
 角色的几何模型放在 `assets/theatre/geckolib/models/npc/clerk.geo.json`，贴图放在 `assets/theatre/textures/entity/clerk.png`。动画文件放在 `data/theatre/animation/npc/clerk.animation.json`。执行 `stc build` 时，工具会将动画同时写入客户端资源包的 `geckolib/animations/` 目录。
+
+模组从 `data/<命名空间>/animation/` 读取扩展名为 `.json` 的动画文件，允许子目录。动画 ID 为命名空间加上去掉 `animation/` 前缀与 `.json` 后缀的路径；路径末尾的 `.animations` 或 `.animation` 也会去掉，因此 `data/theatre/animation/npc/clerk.animation.json` 的 ID 是 `theatre:npc/clerk`，`model.gecko.animations` 需要写这个 ID。每个文件必须包含顶层 `animations` 对象；JSON 损坏、缺少该对象或出现重复动画 ID 都会让重载失败，即使没有角色引用该文件。技能文件与动画文件都在 NPC 定义重载时解析，未被引用的文件同样会检查。
 
 ```json
 {
@@ -97,7 +111,7 @@ Goal 的 `priority` 为非负整数，数值较小的条目优先。同优先级
 {"defaultAudienceSelector": "@s", "load": ["theatre:configure"]}
 ```
 
-将以下函数放入 `data/theatre/scripts/clerk.mjs`。`theatre:configure` 取自数据包命名空间和函数导出名。服务端每次加载数据包都会按 `load` 中的顺序调用注册函数，传入本次加载使用的 `config`。模块命名与导出规则见[脚本函数](./script-functions)。
+将以下函数放入 `data/theatre/scripts/clerk.mjs`。`theatre:configure` 取自数据包命名空间和函数导出名。`load` 是可选的字符串数组，缺省为空；数组的每项是脚本函数标识符，不能为空白也不能重复。`load` 不是数组、元素不是字符串、出现空白项或重复项都会让整次重载失败。服务端每次加载数据包都会按 `load` 中的顺序调用注册函数，传入本次加载使用的 `config`；引用不存在的函数或加载函数抛出异常同样让重载失败，此时继续使用上一份配置。模块命名与导出规则见[脚本函数](./script-functions)，`settings.json` 的字段说明见[配置](./configuration.md)。
 
 ```javascript
 export function configure(config) {
@@ -126,11 +140,13 @@ export function configure(config) {
 
 同一时间的多条指令可以写成字符串数组，按数组顺序执行。事件时间须在零到 `animation_length` 之间，包含两个端点。循环播放时，上一轮终点的事件先于下一轮起点的事件，回调参数始终为片段内的游戏刻数。动作中断后，余下事件取消。若控制器两次更新相隔超过一个游戏刻，当前播放也会中断。客户端根据同步的起始游戏刻显示动画，中途看到角色的玩家会看到当前进度，事件回调只在服务端执行。
 
-只有动画的技能可以直接写入 `data/theatre/skill/wave.json`，例如 `{"clip":"animation.clerk.wave","playback":"once"}`。技能文件接受 `clip`、`playback` 和 `when`。需要处理 `emit` 的技能使用脚本注册。两种注册方式共用技能标识符，同一个标识符只能定义一次。
+只有动画的技能可以直接写入 `data/theatre/skill/wave.json`，例如 `{"clip":"animation.clerk.wave","playback":"once"}`。技能文件放在 `data/<命名空间>/skill/` 下，允许子目录，扩展名为 `.json`；ID 为命名空间加上去掉 `skill/` 前缀与 `.json` 后缀的路径，例如 `data/theatre/skill/boss/wave.json` 注册为 `theatre:boss/wave`。文件只接受 `clip`、`playback` 与 `when` 三个字段：`clip` 必填且不能为空白，`playback` 只能是 `once` 或 `loop`（缺省 `once`），`when` 是可选的 JavaScript 表达式。出现其他字段、缺少 `clip` 或 `playback` 取值非法都会让加载失败。需要处理 `emit` 的技能使用脚本注册。两种注册方式共用技能标识符，同一个标识符只能定义一次。
 
 ## 使用状态转换
 
 `storyteller:use_skill` 的 `when` 决定能否进入 `entry` 状态。每个状态用 `play` 指定控制器中的动作别名。`transitions` 按顺序选择首个条件成立且动作可播放的目标状态。一个游戏刻最多转换一次。自然结束后没有可用转换时，Goal 结束。
+
+`args` 接受 `entry`、`states`、`controller`、可选的 `when` 与可选的 `flags` 数组；`flags` 取值为 `MOVE`、`LOOK`、`JUMP`、`TARGET`，声明行为占用的控制项，无法识别的取值会让加载失败。`entry`、`states` 与 `controller` 必填。省略 `when` 时不检查进入条件；省略 `transitions` 的状态在动作播放结束后结束行为。每个状态必须有 `play`，其值是 `controller.skills` 中的动作别名；`transitions[].to` 必须引用已定义的状态。出现其他字段、未知状态或未声明的动作别名会让加载失败。该行为每个游戏刻更新。
 
 ```json
 {
@@ -207,7 +223,7 @@ export function configureClerkGoals(config) {
 
 ### 工厂与行为的生命周期
 
-`config.registerGoal(id, factory)` 记录工厂函数。同一脚本行为标识符重复注册会报错。服务端为角色安装 `goals` 条目时调用 `factory(entity, args, context)`，每个角色的每个条目都有独立实例。工厂必须返回包含 `canUse()` 的对象。一次实例可以多次启动、停止。上例的 `action` 由该实例独占，重新加载定义并重新安装行为时会重新创建。
+`config.registerGoal(id, factory)` 记录工厂函数。同一脚本行为标识符重复注册会报错。脚本注册的标识符与内置行为同名时，内置解析器优先，脚本工厂不会被调用，也不会报告重复注册。服务端为角色安装 `goals` 条目时调用 `factory(entity, args, context)`，每个角色的每个条目都有独立实例。工厂必须返回包含 `canUse()` 的对象。一次实例可以多次启动、停止。上例的 `action` 由该实例独占，重新加载定义并重新安装行为时会重新创建。
 
 | 工厂参数 | 类型与用法 |
 | --- | --- |
@@ -258,6 +274,6 @@ const hands = context.createSkillController({
 
 ### 配置错误会在何时出现
 
-- **加载数据包时**，服务端执行 `settings.json` 中的注册函数，并解析 NPC 配置。找不到注册函数、技能标识符重复或 NPC 引用未知行为类型时，加载会失败。`storyteller:use_skill` 在此时绑定模型片段和关键帧，因此缺少片段或事件名拼写不一致也会在这里报告。
-- **角色安装脚本行为时**，服务端调用工厂并解析传给 `createSkillController()` 的配置。此时才会检查工厂返回的 `canUse` 是否为函数，以及脚本创建的控制器能否找到对应的技能、片段和事件。
-- **角色重新加载定义时**，原有行为停止，服务端再次调用工厂，为角色创建新的行为实例和控制器。新实例从头记录播放进度和冷却时间。角色已经初始化的物品栏会保留实际内容。
+- **加载数据包时**，服务端执行 `settings.json` 中的注册函数，并解析 NPC 配置。以下情况都会让加载失败：找不到注册函数；技能标识符重复；NPC 引用未知行为类型；根对象、`model` 与 `gecko`、`events`、goal 条目或物品栏记录出现未知字段；`extends` 指向不存在的父定义或形成继承环；`model.id` 或 `targetType` 不是已注册的实体类型；`voice` 不是已注册的声音事件；`attributes` 的键未注册、不是角色默认拥有的属性，或者值不是有限数、超出属性允许范围；goal 缺少 `priority`、`priority` 为负或 `selector` 取值不在 `goal` 与 `target` 之中；物品栏缺少 `slot`、槽位越界或重复、`stack` 与 `customItem` 未恰好提供一个、`count` 不为正数、物品未注册或为空气、自定义物品未注册；`name` 为空或包含悬空、无效的格式代码；NPC ID 重复。`storyteller:use_skill` 在此时检查 `controller` 的 `name` 与 `skills`、`entry`、`states` 与动作别名，并编译各处的 `when` 表达式，因此缺少片段、事件名拼写不一致、状态引用不存在或表达式语法错误也会在这里报告。使用 `storyteller:use_skill` 的角色必须配置 `model.gecko`，没有 GeckoLib 模型时加载失败。技能文件出现未知字段、缺少 `clip`、`playback` 取值非法或资源 ID 重复，动画文件的 JSON 损坏、缺少 `animations` 对象或资源 ID 重复，同样在此时失败。
+- **角色安装脚本行为时**，服务端调用工厂并解析传给 `createSkillController()` 的配置，此时编译其中动作别名的 `when` 表达式；表达式语法错误会在这里失败。服务端还会检查工厂返回的 `canUse` 是否为函数，以及脚本创建的控制器能否找到对应的技能、片段和事件。
+- **角色重新加载定义时**，只有重载成功才替换 NPC 定义。替换后原有行为停止，服务端再次调用工厂，为角色创建新的行为实例和控制器；新实例从头记录播放进度和冷却时间。重载失败时旧定义与当前行为继续使用，播放进度和冷却时间保持不变。角色已经初始化的物品栏会保留实际内容。
