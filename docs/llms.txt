@@ -1,0 +1,413 @@
+# Storyteller 文档核心知识库 (llms.txt)
+
+> 本文件浓缩自 `docs/` 下全部参考文档与教程文档，保留所有精确语法、字段、默认值、权限、边界行为、报错信息与排查要点，供后续重写人类可读文档时作为唯一事实来源（Source of Truth）使用。
+
+---
+
+## 1. 项目概览与安装
+
+- **定位**：面向 Minecraft RPG 地图的 Fabric 模组（Kotlin 编写），通过数据包脚本按游戏刻驱动对话、执行命令、持久化玩家/全局状态，并提供 JS 脚本函数、触发实体、NPC 行为与技能、自定义物品及开发工具链（`stc` + VS Code 扩展）。
+- **运行环境**：Minecraft **26.3**，Fabric Loader。客户端与服务端 `mods/` 均需安装以下 4 个 jar：
+  1. `storyteller`
+  2. `Fabric API`
+  3. `Fabric Language Kotlin`
+  4. `GeckoLib >= 5.5.7`（NPC 模型与动画依赖）
+- **数据包路径**：
+  - 单人：`saves/<世界名>/datapacks/<包名>/`
+  - 专用服务器：`<服务器目录>/<level-name>/datapacks/<包名>/`（`level-name` 默认 `world`）
+  - 原版 `pack.mcmeta` 示例：`{"pack": {"pack_format": 121, "description": "..."}}`（使用 `stc` 工作区时格式不同，见第 12 节）。
+- **重载与报错**：
+  - 游戏内执行 `/reload`（OP 权限等级 2）。
+  - 任意加载/解析错误都会使**整次数据包重载失败并保留旧数据**；聊天栏仅显示 `Reloading!` 与 `Reload failed; keeping old data`（不含行号），详细行号与异常在 `logs/latest.log`（日志带 `storyteller` 前缀）。
+
+---
+
+## 2. 配置文件
+
+### 2.1 全局配置 `config/storyteller.json`
+- 位于 Fabric 配置目录；启动时不存在则自动写入默认内容；仅在模组初始化时读取一次，修改需重启。
+- 字段类型不匹配会抛出 JSON 解析异常导致启动失败；未知字段忽略。
+- 字段：
+  - `announceWorld`（boolean，默认 `false`）：为 `true` 时创建世界广播组件。
+- **世界广播机制**：仅在 `announceWorld: true` 且 `/st debug` 开启时发送（开启瞬间发 1 次，之后每 21 游戏刻发 1 次，关闭调试停止，停服关闭套接字）。
+  - UDP 组播至 `239.255.67.83:25585`，绑定回环接口，TTL = 0（仅本机可见）。
+  - UTF-8 JSON：`{"type": "storyteller.world", "worldName": "...", "worldPath": "<绝对路径>", "gameVersion": "..."}`。
+  - 供 VS Code 命令 `Storyteller: Select Minecraft World` 读取最近 10 秒广播并写入 `.stc/overrides.json`。
+
+### 2.2 数据包设置 `data/storyteller/settings.json`
+- 重载监听器：`storyteller:settings`（在对话脚本之前加载）。
+- 文件不存在时使用默认值：`defaultAudienceSelector: "@s"`，`load: []`。
+- 文件存在时：
+  - `defaultAudienceSelector`（string，**必填**）：缺省观众选择器，仅影响未显式写观众选择器的对白动作（不影响命令动作与点击命令，后两者默认恒为 `@s`）。缺失或选择器格式错误导致重载失败。
+  - `load`（string[]，可选，默认 `[]`）：元素为 `<命名空间>:<导出名>`，不可空白或重复。数据包加载时按顺序同步调用，仅传入 1 个参数 `config`（提供 `registerGoal` / `registerSkill`），返回值被忽略（不等待 Promise）。类型错误、空白、重复、函数不存在或抛异常均导致重载失败（沿用旧配置）。
+
+---
+
+## 3. 对话脚本文法与后处理
+
+### 3.1 文件与脚本 ID
+- 路径：`data/<命名空间>/dialog/**/*.txt`（监听器：`storyteller:dialog_scripts`）。
+- **脚本 ID** = 相对 `dialog/` 的路径去掉 `.txt`（例：`data/village/dialog/chapter/one.txt` -> `chapter/one`）。
+- **命名空间不参与脚本 ID**；不同命名空间产生相同脚本 ID 会导致整个数据包加载失败。
+
+### 3.2 行结构与转义
+- 行类型：空行 | 注释行（`#...`）| 分界线（`--- <名称>`）| 动作行（`[(条件)] <动作>`）。
+- 转义：正文中仅 `\#`（字面 `#`）与 `\$`（字面 `$`）有特殊含义，其他转义按原样保留。
+  - `:` **无转义**（`\:` 仍会切分人物并保留 `\`）；旁白需冒号时用全角 `：`。
+  - `&` **无转义**，后跟合法颜色代码必按颜色解析，其余按字面保留。
+  - 旁白行首不能为 `(`、`[`、`---`（无转义），`#` 需写 `\#`。
+
+### 3.3 分界线与对话引用
+- 语法：`--- <对话名称>`（去掉两端空白）。
+- 名称不能为空、不能含空白或冒号、不能与脚本 ID 或已有子对话重名。
+- 第一个分界线之前的内容为**默认对话**，名称与脚本 ID 相同。
+- **对话引用格式**：`[脚本ID:]对话名称`。省略脚本 ID 时使用当前顶层对话所在脚本；无进行中对话时必须写全 `脚本ID:对话名称`（否则报错 `Invalid dialog reference`）。
+
+### 3.4 动作行与条件
+- 语法：`[(表达式)] 动作`。
+- 条件括号按嵌套配对，表达式去空白后不能为空，后面必须紧跟动作。
+- 去掉条件后：以 `[` 开头 -> **命令动作**；其余 -> **对白动作**。
+
+### 3.5 命令动作
+- 语法：`[命令序列] [@选择器] [#行尾注释]`
+- 方括号按嵌套配对（允许内部出现 `@e[type=zombie]`）。
+- `]` 之后仅允许选择器与 `#` 行尾注释；`]` 后的 `\#` 不阻止注释截断；`[]` 内部的 `#` 属于命令本身。
+
+### 3.6 对白动作
+- 语法：`[人物:] 正文 [空白 @观众选择器] [[点击命令序列] [空白 @点击选择器]]`
+- **解析优先级（极易踩坑）**：去掉条件后：
+  1. 先在整行第一个未转义 `#` 处截断行尾注释 -> 点击命令与内联命令内**不能出现未转义 `#`**（会截断导致缺失 `]` 或 `$`；写 `\#` 会连反斜杠进入命令；需 `#` 时改用独立命令动作）。
+  2. 再按第一个半角 `:` 分隔人物与正文（人物不可为空）-> **无人物前缀的旁白/选项行中，点击命令/内联命令/选择器里的 `:` 也会被当成人物分隔符！**（如 `&f▶ 接受 [goto quest:accepted]` 会被拆坏，同脚本内应写 `[goto accepted]`）。
+  3. 仅当正文以配对 `]` 结尾时，末尾 `[...]`（及右侧可选选择器）识别为点击命令；未配对则保留为普通文本。
+  4. 观众选择器：正文末尾（点击命令之前）以空白引导、`@` 开头且内部无空白的词。仅单个 `@` 按正文保留且会阻止识别点击命令；`@` 前无空白按普通文本（允许邮箱）。
+- **正文片段**：
+  - 字面文本、`\#`、`\$`
+  - 颜色代码：`&0`-`&9`、`&a`-`&f`、`&k`-`&o`（混淆/粗体/删除线/下划线/斜体）、`&r`（重置），不区分大小写，仅作用于当前行。
+  - 内联命令：`$命令序列$`（不可为空）。渲染时执行一次并按序拼接输出（报错时将错误信息拼进正文，如 `Unknown state key`）。**禁止**流程与写状态命令：`expect`、`check`、`goto`、`return`、`wait`、`set`、`del`、`add`、`sub`（含 `state set/del/add/sub`），违反报 `Flow command cannot be used in an inline command`；允许 `get`、`size`。
+- **人物显示与配色**：
+  - 有说话人：`人物: 正文`（正文白色；人物按同一次服务器运行首次出现顺序循环分配 7 种内置颜色，第 8 个复用第 1 个，停服重置；若存在同名 NPC 则替换为 NPC 定义中带样式的 `name`）。
+  - 无说话人（旁白）：整体灰色。
+
+### 3.7 命令序列、裸名、`repeatable` 与 `wait`
+- 语法：`["repeatable" ";"] 命令 { ";" 命令 }`。去两端空白，禁空命令；字面分号写成 `\;`（在 JSON 字符串里写成 `\\;`）。
+- **裸名自动补前缀**（脚本、触发实体、自定义物品交互均适用）：
+  - `expect`、`check`、`goto`、`return` -> 自动加 `st `
+  - `set`、`get`、`del`、`add`、`sub`、`size` -> 自动加 `state `
+  - 需调用原版同名命令（如原版 `return`）时放在 `execute ... run` 后。
+- **选择器**：默认 `@s`，`@` 开头无空白。匹配多个实体时对每个实体执行整条序列；脚本命令遇到非玩家实体会报错，原版命令照常以该实体执行。
+- **`repeatable`**：仅在点击命令序列第 1 条被识别为修饰符，后必须跟至少 1 条命令（解除单次点击限制）。出现在独立命令动作第 1 条（或 `wait` 拆分后的某段第 1 条）导致加载失败；出现在其他位置按未知命令处理。
+- **`wait`**：动作关键字（非 MC 命令），仅用于独立命令动作，禁止用于点击命令。
+  - `wait`：永久等待；`wait <非负整数>`：等待指定游戏刻。
+
+### 3.8 加载期后处理与常见解析错误
+1. **`WaitActionPass`**：截断 `return` 之后的命令（独立命令动作与点击命令均截断）；将 `wait` 拆分为独立等待动作（拆分前后各段均为独立动作，各自保留原条件与选择器，段间按动作间隔推进，`check` 失败只终止所在段）。
+2. **`CommandTokenPass`**：将独立命令动作与点击命令的 `(选择器, 命令序列, repeatable)` 计算 SHA-256 前 32 位十六进制作为 token 注册到全局表（相同内容同 token）。
+- 选择器校验时机：命令动作与观众选择器在加载期解析报错；点击命令选择器在点击时才解析。
+- **解析/Token 化常见错误（均导致整次重载失败）**：
+  - `Divider is missing a dialog name` / `Invalid dialog name` / `Duplicate dialog name`
+  - `Condition is missing a closing parenthesis` / `Condition is empty` / `Condition is not followed by an action`
+  - `Command action is missing a closing bracket` / `Unexpected content after command action` / `Invalid selector`
+  - `Speaker is empty` / `Inline command is missing a closing $` / `Flow command cannot be used in an inline command`
+  - `Command is empty` / `Invalid wait timeout` / `wait cannot be used in a click command`
+  - `repeatable can only be used in a click command` / `repeatable must be followed by a command`（token 化阶段报错，不带行号）
+
+---
+
+## 4. 对话运行机制
+
+### 4.1 Frame 栈模型
+- 每名玩家在 `PlayerState` 中维护 `DialogFrame` 列表，每个 frame 包含：`scriptId`、`dialogId`、`actionIndex`、`actionTicks`、`intervalTicks`、`nextActionTick`、`allowedContinuation`、`poppedCommands`。
+- 服务器每个游戏刻**仅推进顶层 frame**（玩家挂起或离线时跳过）。
+- `goto` 压入新 frame；动作耗尽的 frame 在下一游戏刻自动弹出并恢复下层：
+  - 独立命令动作中 `goto` 不在末尾时，子对话弹出后先执行本序列 `goto` 之后的剩余命令，再进下一动作；
+  - 点击命令中的 `goto` 整条序列立即在同刻执行，子对话弹出后下层从原暂停动作与进度继续。
+- `return` 弹出顶层；`return all` 清空全部 frame 与点击允许集合。
+- `expect` 设置当前 frame 的 `allowedContinuation`（仅约束本层）；非空时 `goto` 目标不在列表内报错 `Dialog is not allowed by the current frame`；空列表取消限制。
+
+### 4.2 动作推进与时长
+- 动作完成时 `nextActionTick = currentTick + intervalTicks`。`intervalTicks` 在压入 frame 时取全局 `dialogIntervalTicks`（默认 1，可由 `set frame intervalTicks` 修改；因每刻最多推 1 动作，0 与 1 实际速度相同）。
+- **对白动作**：开始时求值 1 次条件（假则跳过）-> 搜索玩家包围盒外扩 32 格内纯文本名匹配的最近 `storyteller:character`，令其转向玩家、挥主手并播放 `voice` -> 渲染并发送给观众 -> 等待显示时长。
+  - 显示时长：`min(200, 20 + 人物名称长度含": " + 字面正文长度)` 游戏刻（颜色代码、内联命令源码与输出均不计入；旁白只算正文）。
+- **命令动作**：开始时求值 1 次条件 -> 每游戏刻执行 1 条命令；`check` 失败或运行时异常终止本动作剩余命令并按完成进入下一动作；语法错误仅提示玩家并继续下一条。
+- **`wait` 动作**：开始时求值 1 次条件 -> 等待指定刻或永久等待。
+
+### 4.3 点击 Token 生命周期
+- 客户端点击触发 `/st run_action <token>`，在**同一游戏刻**顺序执行整条序列（无逐刻间隔，不支持 `wait`）。
+- **允许集合（仅内存，不存档）**：
+  - 对白开始时 token 记入 frame `poppedCommands` 并加入执行者允许集合；文本发送时所有观众也加入各自允许集合。
+  - 压入新对话替换允许集合（新对话初始为空）；弹出对话恢复下层允许集合；弹出最后一层保留结束对话的 token（结尾选项无需 `wait` 仍可点击）；观众收到的他人 token 保留至该观众自己压入/弹出对话为止；`return all` 与 `/st reset` 清空允许集合。
+  - 服务器重启后即使校验和一致，允许集合为空，点击旧文本报 `Unknown action token`；同进程断线重连不清空。
+- **消耗**：
+  - 默认每玩家对同 token 仅可用 1 次（再次点击报 `Action token was already used`）；`repeatable` 不限次数。
+  - 已用记录在命令执行**前**写入，命令失败不退回；重新向接收者发送该文本时清除这些玩家的已用记录。
+  - 重载清空已用记录；校验和变化清空允许集合；内容变化生成新 token（旧 token 报 `Unknown action token`）。
+- 独立命令动作也注册 token，但由会话直接查表运行，不走 `run_action`、不消耗已用记录。
+
+### 4.4 条件错误与挂起
+- **动作条件抛异常**：设置 `dialogSuspended = true`（写入玩家存档，跨断线/重启保留），停止推进，写日志，调试模式下广播给全员。
+  - 挂起期间玩家仍可点击文本（`run_action` 不检查挂起）。恢复后从当前动作开头重新求值。
+  - 解除挂起：`/st debug suspend`、`/st reset`、或修改脚本内容使校验和变化后 `/reload`。
+- **`check` 表达式抛异常**：写日志、调试模式广播（`Check expression failed: <expr> (<reason>)`）、通知执行者、终止本序列剩余命令、对话继续下一动作，**不挂起**。
+
+---
+
+## 5. 命令与权限
+
+### 5.1 聊天栏权限
+- **管理员（等级 2）**：`/st expect`、`/st goto`、`/st check`、`/st run`、`/st give`、`/st debug`、`/state set`、`/state del`、`/state add`、`/state sub`。
+- **所有玩家**：`/st return`、`/st reset`、`/st run_action`、`/state get`、`/state size`。
+- 在脚本、触发实体、自定义物品中执行时统一拥有管理员权限。
+
+### 5.2 流程与工具命令
+| 命令 | 语法 | 说明 |
+| --- | --- | --- |
+| `expect` | `expect [引用...]` | 替换当前 frame 允许列表，空参数取消限制；要求目标存在且有进行中对话 |
+| `check` | `check <表达式>` | 按 JS 真值求值（`Boolean(expr)`），假值或异常时命令失败并终止当前序列 |
+| `goto` | `goto <引用>` | 压入目标对话；无进行中对话时需写全 `脚本:对话` |
+| `return` | `return [all]` | 弹出当前 frame；`all` 清空全部 frame 与点击允许集合 |
+| `reset` | `/st reset` | 清空执行者 frame 列表、挂起标记与允许集合，并写入当前脚本校验和（不清除普通状态键） |
+| `run_action` | `/st run_action <token>` | 客户端点击对白内部入口 |
+| `run` | `/st run <ns>:<fn> [<NBT>]` | 运行脚本函数，详见第 8 节 |
+| `give` | `/st give <玩家选择器> <物品ID> [数量]` | 发放自定义物品，详见第 11 节 |
+| `debug` | `/st debug [suspend\|trace\|dump [global\|frame]]` | 调试开关与检查工具，见 5.4 |
+
+### 5.3 状态命令（`/state ...`）
+- 均支持 `global` 分支读写全局状态；无 `global` 时读操作优先查玩家状态再回退全局状态，写/删仅作用于玩家状态。
+- `set` 与 `get` 额外支持 `frame` 分支（目前仅支持 `intervalTicks`，必须为 >= 0 整数；其他键报 `Unknown dialog frame key`；无进行中对话时失败）。
+- **保留键**：`dialogStack`、`dialogScriptChecksum`、`dialogSuspended` 禁止读写（报错）。玩家状态键名不能用 `global`（全部状态命令）或 `frame`（`set`/`get`）；全局状态可用（如 `set global frame 1`）。
+- **值解析（`set`/`add`/`sub`）**：取键名后全部文本（可含空格）；去掉首尾成对单/双引号；`true`/`false` -> 布尔，整数 -> `Int`（超范围 -> `Long`），小数/科学计数 -> `Double`，其余 -> 字符串。非法或超范围数字报错。
+- **`add`**：数字 -> 相加；列表 -> 追加末尾；键不存在 -> 创建含该元素的列表；其他类型 -> 失败。
+- **`sub`**：数字 -> 相减；列表 -> 删除首个相等元素（无匹配则失败）；键不存在或其他类型 -> 失败。
+  - 数字运算规则：整数先按 `Long` 算（超 `Long` 失败），`Byte`/`Short`/`Int` + `Int` 且结果在 `Int` 内写回 `Int`，否则 `Long`；任一侧小数则 `Double`；数字与非数字运算失败。
+  - 注意：对仅存在于全局状态的玩家态执行 `add`/`sub` 会读取全局值计算后写入玩家状态（从此脱离全局值）。
+- **`size`**：输出并作为命令结果返回列表长度；键不存在或非列表失败。
+- **`get`**：输出值给命令来源；键不存在失败。**`del`**：删除键，不存在时忽略。
+
+### 5.4 `/st debug` 详解
+- 无子命令：切换全局调试开关（不存档，启停服重置为关，同步给所有客户端；控制台可执行）。
+  - 开启效果：
+    1. 聊天栏附加灰色脚本源码调试行（对白仅在含条件/点击/颜色/内联命令时附加，发给同批观众；命令与等待动作始终附加；条件为假跳过时不显示）。
+    2. 客户端绘制线框：`collision_trigger` 红色区域、`interact_trigger` 绿色碰撞盒、`block_trigger` 蓝色方块、`storyteller:character` 黄色包围盒 + 队伍色轮廓（无队伍白色）。
+    3. 动作条件、`st_predicate`、`check` 求值抛异常时广播给全部在线玩家（`check` 为假仅通知执行者）。
+    4. `announceWorld: true` 时开始 UDP 组播。
+- 以下子命令不受调试开关限制：
+  - `suspend`（需玩家）：切换执行者挂起标记。
+  - `trace`（需玩家）：按序打印所有 frame：`#0 脚本:对话 action=下标 ticks=刻数`（动作开始前 `ticks=null`；空时输出灰色 `No dialog frames`）。
+  - `dump`（需玩家）：按字母序打印玩家状态（每行超 50 字符换行，白键灰值，空输出 `(empty)`；隐藏 3 个内部键；有活动对话时附带 6 个派生 frame 变量）。
+  - `dump global`（可控制台）：打印全局状态。
+  - `dump frame`（需玩家）：打印 `suspended` 及当前 frame 全部字段（含 `allowedContinuation`、`poppedCommands`；无对话时输出 `No active dialog frame`）。
+
+---
+
+## 6. 条件表达式与原版选择器
+
+### 6.1 条件表达式（GraalJS）
+- 出现位置：动作行 `(expr)`、`check expr`、`st_predicate=expr`。（注：NPC `when` 使用独立环境，见第 10 节。）
+- 规则：同源码只编译一次。动作条件与 `st_predicate` 必须返回 `boolean`（其他类型报错）；`check` 包装为 `Boolean(expr)`。
+- 可用内置对象：`Math`、`JSON`、`Number`、`String`、`Boolean`、`Array`、`Object`、`Date`、`RegExp`、`parseInt`、`parseFloat`、`isNaN`、`isFinite`、`NaN`、`Infinity`、`undefined`。（`globalThis`、`console`、`Map`、`Set` 等不可用；只读，赋值报错或无效。）
+- **变量优先级**：
+  1. 6 个活动对话 frame 派生变量：`currentScriptId`、`currentDialogId`、`actionIndex`、`actionTicks`、`sessionIntervalTicks`、`sessionNextActionTick`。（`actionTicks` 在动作开始前为空，此时回退查找状态同名键；无活动对话时为 `undefined`；避免用作普通状态键。）
+  2. 玩家状态（仅合法 JS 标识符可直接引用；3 个内部键不可见）。
+  3. 全局状态（同名时玩家优先；也可通过 `global.key` 或 `global["非标识符键"]` 显式访问）。
+  4. 均不存在时为 `undefined`（可用 `key == null` 判断未设置）。
+- 类型映射：布尔->`boolean`，整/小数->`number`，字符串->`string`，列表->Array，字符串键映射->Object。
+- 异常表现：动作条件->挂起玩家；`check`->终止序列；`st_predicate`->该候选玩家不匹配（均写日志，调试模式广播）。
+
+### 6.2 原版实体选择器字段
+- 三个字段**仅匹配玩家**，同一选择器中每个字段最多出现一次：
+  - `st_key=<键名>`：存在该键（查玩家状态与全局状态；拒绝 3 个内部键）。
+  - `st_value=<值>`：状态值转字符串后等于给定字面量；**必须写在同选择器 `st_key` 之后**。含空格/逗号/冒号/斜杠/`!`、`=` 等需加引号（不加引号仅支持 `[A-Za-z0-9_.-+]`）。
+  - `st_predicate=<表达式>`：对每个候选玩家求值条件表达式（可访问 6 个 frame 变量与 `global`；`st_key`/`st_value` 只读原始存档键，读不到 frame 变量）。
+
+---
+
+## 7. 状态存档与脚本校验和
+
+- **存档位置**：
+  - 玩家状态（含 frame 列表、校验和、挂起标记）：`<世界存档>/data/storyteller/players/<UUID>.nbt`
+  - 全局状态：`<世界存档>/data/storyteller/global.nbt`
+- **内置全局键 `dialogIntervalTicks`**：默认 1；写入小数取整、负数按 0、非数值则删除该键（注意：键不存在时执行 `add global dialogIntervalTicks` 会先建列表再被删，保持默认 1）。
+- **读写时机**：服务器启动加载全局，玩家加入加载玩家；世界保存、停服、玩家断线时仅写 dirty 状态（临时文件原子替换）。NBT 损坏会直接抛异常（阻止玩家加入或服务器启动，需修复或删除文件）。
+- **脚本校验和**：对 `格式版本 + 排序后的脚本（默认对话 + 排序子对话）` 计算 SHA-256（64 位十六进制）。注释与空行不影响；**任意一个脚本**的 ID/动作/条件/文本/命令变化或模组升级改变格式版本，都会改变全局校验和。
+- **校验和比对（玩家加入时 & `/reload` 时）**：
+  - 不一致 -> 清空 frame 列表、挂起标记（重载时同时清空点击允许集合），写入新校验和。**普通状态键永不因重载或 `/st reset` 清除**（需手动 `del`）。
+  - 一致 -> 保留进度与挂起标记；玩家断线重连后从上次剩余游戏刻继续（正在显示的那行对白不重发）。
+
+---
+
+## 8. 脚本函数（ES 模块）
+
+- **位置与命名**：`data/<命名空间>/scripts/**/*.mjs`（监听器：`storyteller:script_functions`）。函数 ID 为 `<命名空间>:<导出名>`（文件路径不影响 ID；同命名空间导出重名导致重载失败）。
+- **模块约束**：
+  - 所有导出必须可调用（`export function`、`export const/let` 箭头函数/函数表达式）；禁止 `export default`、非函数导出、无导出、`import`。
+  - 顶层代码在加载期临时上下文执行一次以发现导出（随后丢弃）；首次运行时在运行时上下文再执行一次，之后同模块函数共享顶层变量直至下次重载成功。顶层无法访问 `player`/`global`/`view`/`param`/`ctx`。
+- **调用与返回值**：`/st run <ns>:<fn> [<NBT复合标签>]`（OP 等级 2，必须同步返回，可配合 `execute store result`）：
+  - `null`/`undefined`/无返回 -> `1`；`true` -> `1`；`false` -> `0`；32 位有符号整数范围内数字 -> 该整数；小数/超范围/字符串/对象/Promise 均令命令失败。
+- **函数参数**：单个只读解构对象 `{ player, global, view, param, ctx }`：
+  - `player`：玩家自有状态（不回退全局）+ 6 个只读 frame 变量；非玩家来源时为 `null`。嵌套对象/数组可原地修改并写回存档。读写 3 个内部键或写入 frame 变量失败。
+  - `global`：可读写全局状态。
+  - `view`：只读合并视图（玩家优先于全局）+ 6 个 frame 变量 + `view.global`；实时反映写入；任意层级禁止写入；3 个内部键在顶层隐藏（`view.global` 中可读）。
+  - `param`：只读 NBT 复合标签视图。
+  - `ctx`：只读对象 `{ source (CommandSourceStack), player, server, scriptId, frame }`。`ctx.frame`（无对话时 `null`）含 `scriptId`、`dialogId`、`actionIndex`、`actionTicks`（动作开始前/首刻/动作间隔间为 `null`）、`intervalTicks`（唯一可写字段，>= 0 整数，标记 dirty，下个动作完成时生效）、`nextActionTick`。
+- **类型转换与限制**：
+  - 写入支持：布尔、字符串、有限数（按 `Int`->`Long`->`Double`）、数组（元素禁 `null`/`undefined`）、普通对象（`null`/`undefined` 成员跳过；`Date` 变 `{}`）。拒绝非有限数、函数、宿主对象；最大深度 64。
+  - 赋 `null`/`undefined` 或 `delete` 删除键（删不存在的键不报错且不标 dirty）。
+  - 读取数字不区分整数/浮点类型，超 $2^{53}$ 整数失精度。
+  - 所有脚本共用 `globalThis`（重载不清空，停服清空）。`player`/`global`/`view` 仅本次调用有效，结束后读取失败，勿存入 `globalThis`。**无执行超时**，死循环会阻塞服务器。
+
+---
+
+## 9. 触发实体
+
+三个无外观实体，均通过 `/summon` + NBT 生成：
+- **共同行为**：以触发玩家为执行者、OP 权限运行命令；支持 `st`/`state` 裸名补前缀；**不支持 `wait`**（报未知命令）；`return` 不截断同一字符串后续命令；NBT 字段均可省略（坐标默认 0，空命令不执行）；旁观者不触发；无重力、免疫流体/活塞/传送门/一切伤害/火焰，仅 `/kill` 可移除。
+
+| 实体 ID | NBT 字段 | 触发与边界行为 |
+| --- | --- | --- |
+| `storyteller:collision_trigger` | `x1,y1,z1,x2,y2,z2`（小数，相对偏移，顺序任意）；`enter`、`leave`（字符串） | 每刻检测玩家 AABB 与区域包围盒相交（全省略为单点）。区域内玩家集合**仅存内存**：刚生成、区块重载、重启、断线重连、从旁观切回非旁观且仍在区域内会再次触发 `enter`；断线或切入旁观不触发 `leave`。 |
+| `storyteller:interact_trigger` | `runInteract`、`runAttack`（字符串） | 固定 1×1 碰撞盒，始终可命中，阻止原版处理；距离上限 `entity_interaction_range + 3`（默认 6 格，创造 8 格）。 |
+| `storyteller:block_trigger` | `runPlace`、`runBreak`（字符串） | 监听 `blockPosition()` 所在方块。破坏在移除后触发 `runBreak`；放置仅在手持方块物品、方块类型变化、新方块匹配物品且**未潜行**时于服务器任务队列触发 `runPlace`。 |
+
+- **调试棒交互**：右键/攻击触发实体在聊天栏打印 NBT 属性且不触发命令。`interact_trigger` 与 `block_trigger` 所在方块在调试关闭时也可用调试棒查看（潜行对方块用调试棒则执行原版切换状态）；`collision_trigger` 与 `block_trigger` 实体本体需开启 `/st debug` 才能被选中。
+
+---
+
+## 10. NPC、行为与技能
+
+- 重载监听器：`storyteller:npc_specs`（同时加载 NPC、技能与动画；在 `settings_load` 与 `item_specs` 之后；运行中重载成功才原子替换快照，失败沿用旧快照）。
+- 生成：`/summon storyteller:character ~ ~ ~ {npc:"<命名空间>:<路径>"}`。
+
+### 10.1 NPC 定义 `data/<ns>/npc/**/*.json`
+- ID：`<ns>:<去掉 npc/ 与 .json 的路径>`。
+- 字段（不允许未知字段）：
+  - `name`（可选）：支持 `&`/`§` 格式代码；去样式纯文本用于匹配对白说话人（多定义重名时按 ID 字典序首个生效）；带样式名显示头顶并替换对白说话人；空或无效/悬空格式代码加载失败。
+  - `extends`（可选）：父定义 ID（缺失或成环加载失败）。逐字段继承 `name`、`visible`、`model`、`voice`、`events.attack`、`events.interact`、`damageable`；`attributes` 按键合并（子覆盖父）；`goals` 与 `inventory` 整体替换（`[]` 可清除继承）。
+  - `visible`（默认 `true`）：`false` 不渲染模型与名牌，仍可交互/攻击。
+  - `model`（可选，恰含 `id` 或 `gecko` 之一）：
+    - `{"id": "<实体类型ID>"}`：原版实体外观（省略、`minecraft:player`、`minecraft:mannequin` 均用默认玩家皮肤）。
+    - `{"gecko": {"geometry", "texture", "animations"}}`：三者必填且禁多余字段。
+  - `voice`（默认 `minecraft:entity.villager.ambient`）：已注册声音事件。
+  - `damageable`（默认 `false`）：`false` 免疫原版伤害与火焰。
+  - `events`（可选）：`attack`、`interact` 命令字符串（OP 权限、`@s`、非旁观、距离 `< entity_interaction_range + 3`；右键取消原版交互；攻击是否受伤由 `damageable` 决定）。
+  - `attributes`（可选）：已注册且角色默认拥有的基础属性 -> 允许范围内的有限数。
+  - `inventory`（可选）：槽位 `0..26`（不可重复），每项恰含 `stack`（原版 `{id, count?, components?}`，禁空气、严格校验、顶层禁再写 `count`）或 `customItem`（已注册自定义物品 ID + 可选顶层 `count > 0`）。首次绑定模板时填入，后续持久保存实际内容（重载不重置）。
+  - `goals`（可选）：有 Goal 时启用 AI/重力/方块碰撞；无 Goal 时静止无重力。角色永不自然清除、不可推动、不受流体/活塞影响、不触发压力板。
+
+### 10.2 原版 Goal
+- 公共字段：`type`、`priority`（>= 0 整数，越小越优先，同级按数组序）、`selector`（`"goal"` 默认 | `"target"`）、`args`。
+| 类型 | `args` 参数 |
+| --- | --- |
+| `minecraft:panic` | `speedModifier`（有限正数），可选 `damageTypeTag`（默认 `minecraft:panic_causes`）；需 `damageable: true` |
+| `minecraft:melee_attack` | `speedModifier`（有限正数），可选 `followEvenIfNotSeen`（默认 `false`） |
+| `minecraft:hurt_by_target` | `{}`；需 `damageable: true` |
+| `minecraft:nearest_attackable_target` | `targetType`（已注册实体类型，`minecraft:player` 匹配玩家），可选 `randomInterval`（默认 10，>=0）、`mustSee`（默认 `true`）、`mustReach`（默认 `false`） |
+| `minecraft:random_stroll` | `speedModifier`（有限正数），可选 `interval`（默认 120，>0） |
+| `minecraft:look_at_player` | `distance`（有限正数），可选 `probability`（默认 0.02，`0..1`）、`onlyHorizontal`（默认 `false`） |
+| `minecraft:float` / `minecraft:random_look_around` | `{}` |
+
+### 10.3 动画与技能
+- **动画文件**：`data/<ns>/animation/**/*.json`（资源包几何放 `assets/<ns>/geckolib/models/...`，贴图放 `assets/<ns>/textures/...`；`stc build` 自动将动画同步至资源包 `geckolib/animations/`）。
+  - 动画 ID 去掉 `animation/`、`.json` 及末尾 `.animations`/`.animation`（例：`data/theatre/animation/npc/clerk.animation.json` -> `theatre:npc/clerk`）。
+  - 必须含顶层 `animations` 对象，未被引用的文件同样校验。
+  - 时间轴事件：`"timeline": {"0.4": "storyteller:emit <事件名>"}`（同刻多条可写字符串数组）。
+- **技能定义**（JSON 与脚本共用 ID 空间，不可重复）：
+  - 仅动画 JSON：`data/<ns>/skill/**/*.json`（ID `<ns>:<相对路径>`），仅允许 `clip`（必填，需在动画文件中存在且 `animation_length > 0`）、`playback`（`"once"` 默认 | `"loop"`）、`when`（可选 JS 表达式）。
+  - 脚本注册：`config.registerSkill(id, {clip, playback?, events?, when?})`（需处理 `emit` 时使用）。`events` 为 `{事件名(entity, animationTick) {}}`，绑定时与片段内 `emit` 指令一一对应。
+- **时间轴规则**：单位为秒，动作始于刻 `S`，时间 `t` 秒在 `S + ceil(t * 20)` 刻执行（例 `0.425s` -> `S + 9`，`animationTick = 8.5`）；`t = 0` 在 `play()`/`replace()` 返回前执行；时间须在 `[0, animation_length]`；循环播放时上轮终点事件先于下轮起点事件；动作中断取消余下事件；控制器更新间隔 >1 刻会中断播放；事件仅服务端执行，客户端按起始刻同步渲染。
+
+### 10.4 `storyteller:use_skill` 与 `when` 表达式
+- 要求角色配置 `model.gecko`。每游戏刻更新，每刻最多转换 1 次。
+- `args`：`entry`（必填）、`states`（必填，每状态含 `play` 别名及可选 `transitions: [{to, when?}]`）、`controller`（必填，`{name, skills: {alias: {id, cooldownTicks?, when?}}}`）、可选 `when`、可选 `flags`（`MOVE`/`LOOK`/`JUMP`/`TARGET`）。
+- **`when` 环境**（与对话条件完全独立）：参数 `(entity, query, controller, playback)`；`query.targetWithin(distance)`（有限非负数，目标存活且距离 <= distance 返回 `true`）。
+  - `args.when`：`playback` 为 `null`（启动检查且入口可播放时）。
+  - 技能/别名 `when`：冷却到期后先查技能再查别名；空闲时 `playback` 为 `null`，`replace` 时为当前播放记录。
+  - `transitions[].when`：到期关键帧执行后按声明序检查；`playback` 为当前播放记录（自然结束当刻仍可查 `isFinished()`）。
+
+### 10.5 脚本 Goal
+- 注册：`config.registerGoal(id, (entity, args, context) => { ... })`（同名时内置 Goal 优先；脚本 ID 重复报错；每角色每条目独立实例）。
+- 工厂参数：`entity`（服务端 `Character`）、`args`（Gson `JsonObject` 副本）、`context`（`context.query`、`context.createSkillController(def)`）。
+- 返回对象成员：`canUse(): boolean`（**必填**）、`start()`、`canContinueToUse(): boolean`（缺省复调 `canUse()`）、`tick()`（控制器先推进并执行回调再调脚本 `tick()`）、`stop()`（随后框架停全部控制器）、`flags`、`interruptible`（默认 `true`）、`requiresUpdateEveryTick`（默认 `false`，创建控制器后自动启用）。
+- **`SkillController`**（`name` 在同行为内非空唯一，冷却按实例与别名分别计时，中断不停止冷却）：
+  - `canPlay(alias)`、`play(alias)`（返回 `SkillPlayback | null`）、`replace(alias)`（忙碌时也检查，失败保留旧动作）、`stop()`。
+- **`SkillPlayback`**：`isPlaying()`、`isFinished()`、`wasInterrupted()`。
+- **重载替换**：重载成功后停止旧行为并重新调用工厂创建新实例（播放与冷却重置，物品栏保留）。
+
+---
+
+## 11. 自定义物品与配方改写
+
+### 11.1 定义与发放
+- 路径：`data/<ns>/item/**/*.json`（监听器：`storyteller:item_specs`），ID `<ns>:<相对路径>`。
+- 严格仅允许 3 个字段：
+  - `base`（必填）：已注册非 `minecraft:air` 物品 ID。
+  - `model`（必填）：物品模型 ID，对应客户端资源包 `assets/<ns>/items/<路径>.json`。
+  - `components`（可选）：`DataComponentPatch.CODEC` 格式；删除继承组件用 `"!<ID>": {}`；**禁止**在 `components` 中写 `minecraft:item_model`。
+- 叠加顺序：复制 `base` -> 叠加 `components` -> 写入 `item_model` -> 写入 `custom_data["storyteller:item"] = <定义ID>` -> `ItemStack.validateStrict` 校验。
+- 校验时机：加载期查 JSON 结构、`base`、component 存在性与可持久化、ID 唯一；动态注册表值与严格堆叠校验在构造时执行（`/st give` 失败命令，NPC `customItem` 失败 NPC 重载）。重载不影响已存在物品。
+- **发放**：`/st give <玩家选择器> <物品ID> [数量]`（OP 2，可控制台；拒绝 `@e` 含 `@e[type=player]`；数量 `1 .. 100 * maxStackSize`，超限报错 `Too many items: maximum is <上限> for <名称>` 且不发放；放不下部分生成无拾取延迟、仅归属该玩家的掉落物）。
+
+### 11.2 六个交互组件
+- 组件 ID：`storyteller:use`（右键使用）、`storyteller:use_on_block`（右键方块）、`storyteller:use_on_entity`（右键实体）、`storyteller:attack_entity`（左键攻击实体）、`storyteller:attack_block`（左键开始破坏方块）、`storyteller:consume`（使用完成如进食/饮药）。
+- 值结构：`{"commands": "cmd1; cmd2", "cancel": false}`（`commands` 必填，JSON 内字面分号写 `\\;`；`cancel` 默认 `false`，`true` 阻止原版交互，`consume` 设 `true` 时不消耗物品也不生效）。
+- 仅服务端在线非旁观玩家触发；OP 权限、`@s`、自动补 `st`/`state` 前缀；目标实体/方块坐标不自动传入。
+- 边界：吃食物先 `use` 后 `consume`（中途松开/切换不触发 `consume`）；一次右键可能先后触发 `use_on_block` 与 `use`；创造模式按住左键会重复触发 `attack_block`。
+
+### 11.3 配方与战利品表改写（`stc build` `itemrewrite` pass）
+- 在数据包中写 `#<定义ID>`，仅经 `stc build`（含 `--watch`/`--world`）输出时展开（源文件不变；绕过 `stc` 直接安装不会展开）。与定义 ID 同名的原版物品标签会被当作自定义物品。
+- **配方产物**（`result` 及 `minecraft:brewing` 的 `output`）：支持 `"#id"` 或 `{"id": "#id", "count": n, "components"?: ...}` -> 展开为 `base` + 合并组件（结果组件可覆盖或 `!id: {}` 删除定义组件，禁 `minecraft:item_model`）。注：`crafting_transmute`/`smithing_transform` 可能保留未被删除的输入组件。
+- **配方原料**：`"#id"` -> `{"fabric:type": "fabric:custom_data", "base": "...", "nbt": {"storyteller:item": "..."}}`。备选数组含 `#id` 改写为 `fabric:any`。递归支持 `fabric:any/all/difference/components/custom_data` 及 `minecraft:brewing` 的 `input`/`reagent.item`。按配方类型检查已知原料字段；未知 `#id` 保留为原版标签。
+- **战利品表**：
+  - `minecraft:item` 的 `name: "#id"` -> 替换为 `base` 并在 `modifier` 开头插入 `minecraft:set_components`（递归处理 `children`）。
+  - `minecraft:tag` 的 `items: "#id"` -> 转为 `minecraft:item` 并删除 `items`/`expand`（`items` 为数组时禁止含定义引用；`minecraft:set_item.item` 不支持）。
+- **构建期校验**：改写前严格校验全部物品定义（`base`/`model`/component ID 须完整 `ns:path`、`base != minecraft:air`、禁 `minecraft:item_model`、删除值为 `{}`、禁同组件既设又删、`custom_data` 须为对象）；定义引用出现在不支持位置报 `item definition ... appears in an unsupported position`（`components`/`nbt`/`pattern` 内不查）。
+
+---
+
+## 12. 工具链（`stc` CLI 与 VS Code 扩展）
+
+### 12.1 工作区与配置
+- 目录结构：`<工作区>/pack.mcmeta` + `assets/<ns>/` + `data/<ns>/`。
+- **`stc` 专用 `pack.mcmeta`**（三字段均必填且 `resourcepack`/`datapack` 不可为空对象）：
+  ```json
+  {"pack": {"description": "...", "resourcepack": {"min_format": [97,1], "max_format": [97,1]}, "datapack": {"min_format": [121,0], "max_format": [121,0]}}}
+  ```
+- **工作区配置**：`stc.json`（可入库）与 `.stc/overrides.json`（本机覆盖，勿入库），扁平点号键（`null`/空串/类型错/坏 JSON 报错，未知键忽略）：
+  - `pack.assetsDirectory`（默认 `assets`）、`pack.dataDirectory`（默认 `data`）：不能等于工作区根目录或位于 `build/` 下；改非 `data` 名时需在编辑器手动关联 `storyteller-dialog` 语言。
+  - `build.watch.outputWorldDir`（默认空）：`stc build --watch` 未传 `--world` 时的部署目标。
+  - `editor.lintCondition`（默认 `true`）：VS Code 条件表达式 JS 诊断开关（优先级：工作区文件夹 > 工作区 > 项目配置 > 用户 > 默认）。
+
+### 12.2 `stc` 命令
+- 通用选项（子命令前后均可）：`--log-theme auto|dark|light|none`、`--color auto|always|never`、`--verbose`/`-v`。日志走 stderr，诊断/格式化结果走 stdout。
+- `stc lint [--data <dir>] [工作区]`：检查所有对话脚本语法、单文件规则、同 ID 跨命名空间冲突、跨文件引用（工作区内缺对话报 error，工作区外缺脚本报 warning）。有 error 非零退出。
+- `stc build [--assets <dir>] [--data <dir>] [--world <存档目录>] [--watch] [工作区]`：
+  - 默认生成 `build/assets.zip` 与 `build/data.zip`。
+  - `--world <存档目录>`（父目录名必须为 `saves`）：以目录部署至 `<存档>/datapacks/<工作区名>/` 与 `<MC根目录>/resourcepacks/<工作区名>/`（替换 `pack.mcmeta` 与 `assets/`/`data/`，保留其他文件）。
+  - `--watch`：监听 `pack.mcmeta`、`stc.json`、`.stc/overrides.json` 及源目录，停止变化 200ms 后重建；未传 `--world` 时使用 `build.watch.outputWorldDir`。
+  - 构建管线：拷贝 `data/<ns>/animation/**/*.json` 到资源包 `assets/<ns>/geckolib/animations/`（`timeline` 字符串数组用换行拼接，冲突/缺 `animations` 失败）+ 执行 `itemrewrite` 改写配方与战利品表。
+- `stc fmt [路径|-]`：仅调整空白（冒号前无空格后 1 空格、条件 `)` 后 1 空格、分界线前空行、对白与命令动作间空行、`# ` 空格、去行首尾空白、统一 LF、末尾换行）；容忍语法错误；`-` 走 stdin/stdout。
+- `stc lsp`：stdio 语言服务器（向上找 `stc.json`，找不到则按 `data/<ns>/dialog/` 推断）。提供语义高亮、全量诊断（含状态键字符集 `[A-Za-z0-9_.-+]` 检查；选择器仅查类型与括号配对，不查参数）、跳转定义、子对话重命名（默认对话需重命名文件；跨文件重命名目标多命名空间冲突时拒绝）、`storyteller.stateSymbols` 查询命令。
+
+### 12.3 VS Code 扩展
+- 识别 `data/*/dialog/*.txt`；通过 `storyteller.stcPath` 定位 `stc`（留空查 `PATH`，相对路径含分隔符按首工作区解析，改设置自动重启 LSP）；注册 `stc fmt -` 格式化与 `storyteller.watch` 任务（缺 `outputWorldDir` 弹出 `Select World` 调用 `Storyteller: Select Minecraft World`）。
+- **条件表达式类型支持**：仅限动作行开头 `(expr)`（`check` 与 `st_predicate` 不支持）。通过虚拟 JS 文档交给内置 TS 语言服务，从工作区 `set`/`add`/`sub`/`del` 推断状态键类型（`get`/`size` 与纯脚本函数写入的键不收集），固定提供 6 个 frame 变量。
+
+---
+
+## 13. 现有教程脉络与高频排错清单（供重写参考）
+
+- **原教程六篇结构**：
+  1. `setup.md`：装 4 个 mod + VS Code 扩展 -> 建 `village` 数据包与 `intro.txt` -> `/reload` + `/st goto intro:intro` -> `/st reset`。
+  2. `scripting.md`：人物配色/颜色代码/转义/内联命令/观众 -> 分界线/`goto`/`expect`/`return`/命令动作 -> 点击选项/`repeatable`/`wait`/`expect` 收紧 -> 状态读写/列表/条件/`check`/节奏/存档。
+  3. `vanilla-commands.md`：选择器 `st_key`/`st_value`/`st_predicate` + `/st run` 脚本函数与 `execute store result`。
+  4. `triggers.md`：三种触发实体实战（`collision_trigger` 配合 `check` 做单次门、`interact_trigger` 叠 `Marker:1b` 盔甲架做 NPC、`block_trigger` 监听方块）+ 调试棒与线框。
+  5. `debugging.md`：`/st debug` 开关、`dump`/`trace`、挂起与恢复、排查清单。
+  6. `quest.md`：端到端实战「村口任务」（`intro.txt` + `quest.txt` 四态复命分支 + 3 个触发实体串联）。
+- **高频坑点总结**（重写文档时应重点标注）：
+  1. 旁白/选项行出现半角 `:` 会被切分为说话人（导致 `[goto script:dialog]` 损坏）。
+  2. 对白行内联命令或点击命令中不能出现未转义 `#`。
+  3. `/st reset` 与脚本重载只清对话进度，不清除 `set` 写入的普通状态键。
+  4. 任意一个脚本内容变更都会改变全局校验和，清空**所有玩家**的进行中对话进度。
+  5. `collision_trigger` 区域内玩家集合在内存，重进/重载区块会重触发 `enter`（务必用状态 + `check` 防重入）。
+  6. `st_value` 必须写在同选择器 `st_key` 之后；`st_key`/`st_value` 读不到 frame 变量。
+  7. 自定义物品的 `#<ID>` 配方/战利品表写法必须通过 `stc build` 展开，直接放数据包无效。
+  8. 角色无 Goal 时静止无碰撞，有 Goal 时才启用 AI/重力；`storyteller:use_skill` 强制要求 `model.gecko`。
