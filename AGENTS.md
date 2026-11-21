@@ -1,201 +1,180 @@
-# CLAUDE.md
-
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+# AGENTS.md
 
 ## 项目概况
 
-Fabric 模组，使用 Kotlin 编写，目标 Minecraft 26.3。模组实现由数据包脚本驱动的对话系统：解析对话脚本，按游戏刻顺序执行对白与命令，并把玩家进度保存到世界存档。构建系统为 Gradle Kotlin DSL，配合 Fabric Loom 插件。
+Fabric 模组，使用 Kotlin 编写，目标 Minecraft 26.3。数据包脚本驱动对话系统：按游戏刻显示对白、执行命令，把玩家对话进度写入世界存档。模组还提供 JavaScript 脚本函数、NPC 行为与技能、自定义物品和三种触发实体。构建使用 Gradle Kotlin DSL 与 Fabric Loom。
 
 ## 构建与运行
 
-仓库里只有 `gradle/wrapper/gradle-wrapper.properties`，没有 wrapper jar，直接使用 sdkman 提供的 Gradle：
+仓库只有 `gradle/wrapper/gradle-wrapper.properties`，没有 wrapper jar，使用 sdkman 提供的 Gradle：
 
 ```bash
 export JAVA_HOME=~/.sdkman/candidates/java/25.0.1-amzn
 export PATH=$JAVA_HOME/bin:~/.sdkman/candidates/gradle/current/bin:$PATH
 
-gradle build          # 编译并打包，产物在 build/libs
-gradle runClient      # 启动开发客户端
-gradle runServer      # 启动开发服务器
-gradle compileKotlin  # 只编译 Kotlin 源码
-gradle remapJar       # 生成可分发的中介名 jar
+gradle build
+gradle runClient
+gradle runServer
+gradle compileKotlin
+gradle remapJar
+gradle test
 ```
 
-`build.gradle.kts` 指定 Java 25 工具链，编译前必须把 `JAVA_HOME` 指向 Java 25，否则工具链解析失败。测试使用 JUnit 6，通过 `gradle test` 运行。
+`build.gradle.kts` 指定 Java 25 工具链，`JAVA_HOME` 必须指向 Java 25。测试使用 JUnit 6。
 
-条件表达式由 GraalJS 求值。`build.gradle.kts` 里的 `graalJsModules` 列出需要引入的 GraalJS 模块，版本统一由 `graalJsVersion` 指定；这些模块同时通过 `include` 打进模组 jar，升级时必须保持所有模块版本一致。
+条件表达式、脚本函数与 NPC 行为条件由 GraalJS 求值。`graalJsModules` 列出的模块通过 `include` 打进模组 jar，版本由 `graalJsVersion` 统一指定。打包前，`shrinkGraalIcu` 按 `gradle/graaljs-icu.pro` 裁剪 ICU4J 的字符集转换器、转换表和 Native Image 配置。升级 GraalJS 时，检查新版本是否使用这些功能。`gradle test` 从构建产物读取 GraalJS 依赖。事件使用 `io.ib67.kiwi:event`，同样通过 `include` 打包。
 
 ## 版本配置
 
-Minecraft、Fabric 相关版本全部集中在 `gradle.properties`：`minecraft_version`、`loader_version`、`kotlin_loader_version`、`fabric_version`。
+Minecraft、Fabric 与 GeckoLib 版本集中在 `gradle.properties`：`minecraft_version`、`loader_version`、`kotlin_loader_version`、`fabric_version`、`geckolib_version`。
 
-两处版本需要同步修改：
-
-- `build.gradle.kts` 里 Kotlin 插件版本为 2.4.21，`kotlin_loader_version` 必须以 `+kotlin.2.4.21` 结尾，两者不一致时语言层会在启动时拒绝加载。
-- 升级 Fabric 版本时，按 https://modmuss50.me/fabric.html 的对应关系同时更新上述四个属性。
+- `build.gradle.kts` 的 Kotlin 插件版本为 2.4.21，`kotlin_loader_version` 必须以 `+kotlin.2.4.21` 结尾，否则语言层拒绝加载。
+- GeckoLib 依赖名为 `geckolib-fabric-<minecraft_version>`，`fabric.mod.json` 的 `depends.geckolib` 使用 `geckolib_version` 展开。
+- 升级 Fabric 时按 https://modmuss50.me/fabric.html 同时更新四个 Fabric 相关属性，并同步 Kotlin 插件版本。
 
 ## 源集与包结构
 
-`loom { splitEnvironmentSourceSets() }` 把代码分成两个源集，二者在 `loom.mods` 中共同注册为模组 `storyteller`：
+`loom { splitEnvironmentSourceSets() }` 把代码分成两个源集，`loom.mods` 把两者注册为模组 `storyteller`：
 
-- `src/main`：通用代码，服务端与客户端都会加载。入口类 `io.ib67.mods.storyteller.Storyteller` 实现 `ModInitializer`。
-- `src/client`：仅客户端代码。入口类 `io.ib67.mods.storyteller.client.StorytellerClient` 实现 `ClientModInitializer`，为触发实体注册 `NoopRenderer`，为 `Character` 注册 `CharacterRenderer`。
+- `src/main`：通用代码，服务端与客户端都会加载，入口为 `io.ib67.mods.storyteller.Storyteller`。
+- `src/client`：客户端代码，入口为 `io.ib67.mods.storyteller.client.StorytellerClient`。
 
-入口点在 `src/main/resources/fabric.mod.json` 的 `entrypoints` 中声明。通用代码不能引用客户端源集里的类，客户端源集可以引用通用源集。
+入口点在 `src/main/resources/fabric.mod.json` 的 `entrypoints` 中声明。通用代码不能引用客户端源集，客户端源集可以引用通用源集。
+
+跨组件事件通过 `Storyteller.events` 传递；`FabricEvents` 把 Fabric 回调转发到同一个 `EventBus`，组件用 `listen` 与 `listenFabric` 注册。
 
 `src/main/kotlin/io/ib67/mods/storyteller` 下的包：
 
-- `dialog`：对话模型（`Action`、`Dialog`、`DialogScript`）、`DialogParser` 与 `DialogScriptRegistry`。
+- `dialog`：对话模型、`DialogParser`、`DialogScriptRegistry`、`CommandTokenRegistry` 与校验和。
+- `dialog/pass`：`DialogScriptPass`、`WaitActionPass`、`CommandTokenPass`。
 - `dialog/runner`：条件求值、动作渲染与命令执行。
-- `commands`：`/st` 与 `/state` 根命令、脚本命令、点击命令入口、`DialogRefArgument`、`ScriptFunctionArgument`、`CustomItemArgument` 与 `StateSelectorOptions`。
-- `dialog/session`：对话 frame、`DialogDirector`、按游戏刻推进的对话会话与 `ActionTickEvent`。
-- `entity`：三种触发实体、`Character` 实体与事件处理。
-- `item`：自定义物品定义、`CustomItemRegistry` 与物品构造。
-- `npc`：NPC 定义解析、`NpcRegistry`、角色说话反馈。
+- `dialog/session`：`DialogFrame`、`DialogDirector`、`DialogSessionRunner` 与 `ActionTickContext`。
+- `commands`：`/st`、`/state`、点击命令入口、脚本函数运行、物品发放与选择器字段。
+- `entity`：三种触发实体、`Character` 与事件处理。
+- `event`：kiwi `EventBus` 的发布扩展与 Fabric 回调桥接。
+- `item`：自定义物品定义、注册表、交互组件与事件。
+- `npc`：NPC 定义解析、`NpcRegistry` 与模板；`npc/goal` 行为；`npc/skill` 技能与动画时间轴。
 - `script`：数据包 JavaScript 脚本函数的注册、执行与状态视图。
-- `state`：玩家状态与全局状态的加载、保存。
-- `util`：`TypedKey`、`TypedKeyMap` 与 `EventPublishingMap`。
-- 根包：入口 `Storyteller`、`ActionEvents.kt` 中的 `renderDialogue` 与 `playCharacterSpeech`、`KnownKeys`、`DebugToggleEvent`。
+- `settings`：`settings.json`、配置脚本加载与 `StorytellerConfig`。
+- `state`：玩家状态、全局状态、视图与 NBT 编解码。
+- `net`：调试状态数据包与广播。
+- `util`：`TypedKey`、`TypedKeyMap`、`EventPublishingMap` 与 JSON 辅助函数。
+- 根包：`Storyteller`、`ActionEvents.kt` 中的 `renderDialogue` 与 `playCharacterSpeech`、`KnownKeys`、`DebugToggleEvent`、`WorldAnnouncementBroadcaster`。
 
-## 对话脚本
+## 文档
 
-`Storyteller` 在初始化时创建 `DialogScriptRegistry` 实例，并在 `onInitialize` 把它注册为服务端数据包的重载监听器，注册 ID 为 `storyteller:dialog_scripts`。脚本从 `data/<命名空间>/dialog/` 下读取 `.txt` 文件，可以放在子目录。脚本 ID 是文件路径相对于 `dialog/` 去掉扩展名的部分，例如 `data/storyteller/dialog/chapter/one.txt` 的 ID 是 `chapter/one`，命名空间不参与 ID。不同命名空间产生相同 ID 时加载失败。
+- `docs/reference/`：面向数据包作者的语法、条件、命令、状态、脚本函数、实体、物品、NPC 行为与工具链说明；`docs/tutorial/` 是教程。
+- `agent-docs/data-pack-reload.md`：数据包重载、玩家加入、跨服务器重启与 `/st reset` 的行为说明。
+- `toolchain/AGENTS.md`：`stc` 与 VS Code 扩展的工作区配置、命令、数据包处理管道与测试工作区。
 
-脚本文件的完整文法写在 `DialogParser` 的 KDoc 中，修改解析行为时必须同步更新该说明与 `DialogParserTest`。一个 `DialogScript` 包含一个默认对话与若干子对话，分界线 `--- 名称` 划分章节，第一个分界线之前的动作属于默认对话。
+修改对应子系统时同步更新相关文档。对话脚本的完整文法写在 `DialogParser` 的 KDoc 中，修改解析行为时同步更新该说明与 `DialogParserTest`。
 
-`DialogParser` 返回原始解析结果：命令动作与点击命令都带有 `CommandInvocation.Raw`。`DialogScriptRegistry` 安装脚本表时按优先级从高到低执行 `DialogScriptPass`：`WaitActionPass` 处理 `wait` 拆分与 `return` 截断，`CommandTokenPass` 把原始命令调用替换成 `CommandInvocation.Tokenized`。
+## 数据包重载
 
-`CommandTokenRegistry` 是全局查表，保存 token 到 `CommandCall` 的映射。token 由选择器与命令序列计算。`Storyteller` 初始化时调用 `CommandTokenRegistry.bind(dialogScripts.reloadEvent)` 完成订阅，事件触发时它清空自己的快照；`DialogScriptRegistry` 在事件之后安装新的 token 表。
+`Storyteller.onInitialize` 注册的服务端数据包监听器：
 
-## JavaScript 脚本函数
+| 注册 ID | 类 | 读取内容 |
+| --- | --- | --- |
+| `storyteller:settings` | `StorytellerSettingsRegistry` | `data/storyteller/settings.json` |
+| `storyteller:script_functions` | `ScriptFunctionRegistry` | `data/<命名空间>/scripts/*.mjs` |
+| `storyteller:settings_load` | `StorytellerConfigLoader` | 执行 `settings.json` 的 `load` 函数 |
+| `storyteller:dialog_scripts` | `DialogScriptRegistry` | `data/<命名空间>/dialog/*.txt` |
+| `storyteller:item_specs` | `CustomItemRegistry` | `data/<命名空间>/item/*.json` |
+| `storyteller:npc_specs` | `NpcRegistry` | `data/<命名空间>/npc/*.json` |
 
-`ScriptFunctionRegistry` 是服务端数据包重载监听器，注册 ID 为 `storyteller:script_functions`。它读取 `data/<命名空间>/scripts/` 下的 `.mjs` 文件，允许子目录。每个文件是一个 ES 模块，用 `export function` 导出函数；函数 ID 为 `<数据包命名空间>:<导出名>`，同一命名空间内重复的函数 ID 会让重载失败，不同命名空间可以同名。模块只能导出函数，默认导出、非函数导出与没有导出的模块都会让重载失败，`import` 不受支持。准备阶段用临时 GraalJS `Context` 求值模块并读取导出表，提交阶段替换 `@Volatile` 快照。导出函数收到一个参数对象，用解构模式取出 `player`、`global`、`view`、`param`、`ctx`。模块顶层代码在加载时求值一次，运行器在第一次调用模块函数时再次求值；顶层声明的变量由模块内全部函数共享。
+`settings.json` 文件存在时，`defaultAudienceSelector` 为必需字段，可选数组 `load` 列出配置脚本函数。`StorytellerConfigLoader` 按顺序调用这些函数，传入本次加载的 `StorytellerConfig`；函数通过 `registerGoal` 与 `registerSkill` 注册脚本行为与技能。重复的标识符、未知函数与脚本异常都会让加载失败。
 
-`ScriptFunctionRunner` 持有一个 GraalJS `Context`，只允许在服务器线程使用，按模块 `Source` 缓存求值后的导出表，`Source` 实例变化时重新求值。`/st run <命名空间>:<函数名> [<参数>]` 在 `StorytellerCommands` 的 `st` 命令树下注册，参数是 NBT 复合标签。`player` 是执行玩家的状态视图，命令来源不是玩家时为 `null`；`global` 是全局状态；`view` 是两者合并后的只读视图，玩家同名键优先，并包含 frame 派生变量与 `global` 映射。`player` 与 `global` 可写，嵌套容器使用写回代理；`player` 拒绝写入内部键与 frame 派生变量；`view` 的任意层级拒绝写入。`param` 是只读的 NBT 视图。`ctx` 是只读 `ProxyObject`，包含 `source`、`player`、`server`、`scriptId`。脚本返回数字时作为命令结果，返回布尔值时转换为 `1` 或 `0`，不返回值时结果为 `1`。
+监听器安装顺序为：settings 先于 config 与 dialog，script_functions 先于 config，config 与 item_specs 先于 npc_specs。`SimplePreparableReloadListener` 的 prepare 阶段并发执行，顺序只约束 apply；`DialogScriptRegistry.load` 直接从当前 `ResourceManager` 读取设置，保证脚本解析使用本轮的 `defaultAudienceSelector`。
 
-所有脚本共用一个 JavaScript 全局对象，跨调用的进度写进 `player` 与 `global`。脚本没有超时，无限循环会阻塞服务器线程。
+`NpcRegistry` 通过 `DataResourceLoader` 取得注册表。服务器运行后，它把 apply 结果暂存，等 `EndDataPackReload` 报告成功后再替换快照；服务器启动前直接安装。重载失败时旧快照继续使用。
+
+## 对话与执行
+
+`DialogParser` 返回原始脚本：命令动作与点击命令带 `CommandInvocation.Raw`。`DialogScriptRegistry` 安装脚本表时按优先级执行 `WaitActionPass`（拆分 `wait`、截断 `return` 之后的内容）与 `CommandTokenPass`（注册 token），用 `DialogScriptChecksum` 计算内容校验和，构建包含原始脚本、处理后脚本与校验和的快照。
+
+每个玩家在 `PlayerState` 中保存 `DialogFrame` 列表。`DialogDirector` 负责压入、弹出与替换 frame；`DialogSessionRunner` 每个服务器游戏刻只推进顶层 frame。动作开始时求值一次条件，通过后发布 `ActionTickContext`（字段为 `player`、`frame`、`action`、`ticksSinceAction`），监听器用 `ticksSinceAction == 0` 识别动作开始。对白等待 `20 + 人物名称与字面文本长度` 个游戏刻，上限 200；命令动作每个游戏刻执行一条；`wait` 等待指定游戏刻或永久等待。frame 的 `intervalTicks` 在压入时取自全局状态 `dialogIntervalTicks`，默认 1。
+
+`renderDialogue` 监听 `ActionTickContext`，把渲染结果发送给动作的观众选择器匹配到的玩家；动作没有写观众选择器时使用 `defaultAudienceSelector`。渲染器链为 `NpcDialogueTextRenderer` 包裹 `SimpleDialogueTextRenderer`，调试模式使用 `DebugActionRenderer`。`playCharacterSpeech` 在同一事件上查找附近同名角色并播放声音。
+
+点击命令与独立命令动作都由 `CommandTokenPass` 注册 token。点击文本发送时把 token 加入接收者的允许集合；`/st run_action <token>` 校验允许集合与已用记录后执行，`repeatable` token 可以重复使用。`DialogDirector` 在压入与弹出对话时替换允许集合。脚本重载清空 token 表与已用记录，校验和变化时同时清空允许集合。
+
+条件求值异常包装为 `ConditionEvaluationException`。`DialogSessionRunner` 捕获后设置 `PlayerState.dialogSuspended`，记录日志；调试模式开启时广播给全部玩家。挂起状态由 `/st debug suspend`、`/st reset` 或脚本校验和变化解除。
 
 ## 状态与存档
 
-`TypedKeyMap` 通过委托底层 Map 实现 `Map<String, Any>` 的读取接口，并提供按名称读写类型化值的方法；底层存储由构造参数传入 `MutableMap`，默认使用 `LinkedHashMap`。需要监听变更时，把 `EventPublishingMap` 包装在普通 `HashMap` 外作为底层存储传入；它通过构造函数接收一个 Fabric `Event<MapChangeListener<K, V>>`，在写入、删除、清空完成后调用该事件发布 `MapChangeEvent`。`TypedKey` 是类型化的键，类型转换由构造参数传入的闭包完成，默认闭包把底层 Map 里的 `Any` 强制转换为目标类型；`TypedKey.ofLong` 提供一个把任意 `Number` 转成 `Long` 的键。`dirty`、`markClean()` 与 `markDirty()` 留在 `TypedKeyMap` 上，供存档判断使用。`PlayerState` 继承 `TypedKeyMap`，用 `KnownKeys.DIALOG_STACK` 保存 `DialogFrame` 列表，用 `KnownKeys.DIALOG_SCRIPT_CHECKSUM` 保存玩家使用的脚本校验和，用 `KnownKeys.DIALOG_SUSPENDED` 保存挂起标记，并通过 `currentFrame` 暴露顶层 frame。新增会话字段时修改 `DialogFrame` 与 `DialogFrameCodec`；其他玩家状态字段仍先在 `KnownKeys` 注册，再在 `PlayerState` 上添加属性。`DialogScript.resolve` 按对话 ID 解析出默认对话或子对话。`StateView` 以 `PlayerState` 与全局状态为数据源，提供实时只读的合并读取；`get` 与 `containsKey` 直接处理 frame 派生变量、内部键过滤与 `global` 映射，`entries` 惰性枚举键名。
+`TypedKeyMap` 委托底层 `MutableMap` 实现 `Map<String, Any>` 的读取接口，并提供按名称读写类型化值的方法。`EventPublishingMap` 包装底层 Map，在写入、删除、清空后发布 `MapChangeEvent`。`TypedKey` 的类型转换由构造参数传入的闭包完成。
 
-`StateManager` 持有全部玩家状态与全局状态。服务器启动时加载全局状态，玩家状态在玩家加入时加载；服务器保存、服务器停止与玩家断开时写入 NBT：
+`PlayerState` 使用 `KnownKeys` 中的键保存 frame 列表、脚本校验和与挂起标记，`currentFrame` 返回顶层 frame。`StateManager` 持有在线玩家的 `PlayerState` 与 `globalState`，在玩家首次访问与加入时加载状态：
 
-- 玩家状态：世界存档 `data/storyteller/players/<uuid>.nbt`。
-- 全局状态：世界存档 `data/storyteller/global.nbt`。
+- 玩家状态：`<世界存档>/data/storyteller/players/<uuid>.nbt`
+- 全局状态：`<世界存档>/data/storyteller/global.nbt`
 
-`TypedKeyMapCodec` 负责值与 NBT 的相互转换，支持布尔、各种数值、字符串、列表、字符串键映射与 `DialogFrame`，嵌套值同样支持。`DialogFrameCodec` 负责单个 frame 的字段编码。写入时先写临时文件，再原子替换目标文件；只有标记为 dirty 的状态才会保存。玩家离线时的进度必须全部来自 `PlayerState` 中的字段，不能在进程内保存会话状态。
+服务器保存、服务器停止与玩家断开时写入；写入先写临时文件再原子替换，只有 dirty 的状态写盘。玩家离线后的进度只能来自 `PlayerState` 字段。
 
-玩家加入时比较 `PlayerState.dialogScriptChecksum` 与对话脚本注册表实例的 `scriptsChecksum`。不一致时清空 frame 列表、清空挂起标记并写入当前校验和；一致时保留 frame 与挂起标记。`/st reset` 清空执行玩家的 frame 列表、挂起标记与 `CommandTokenRegistry` 里的允许集合，并写入当前校验和。
+玩家加入时比较 `PlayerState.dialogScriptChecksum` 与当前脚本表校验和；不一致时清空 frame 与挂起标记并写入新校验和。`/st reset` 清空执行玩家的 frame、挂起标记与允许集合，并写入当前校验和。
 
-## 动作执行
+`StateView` 合并玩家状态与全局状态，玩家同名键优先，并处理 frame 派生变量、内部键过滤与 `global` 映射。`dialogStack`、`dialogScriptChecksum`、`dialogSuspended` 不进入视图，也不能通过状态命令访问。`StateSelectorOptions` 向原版实体选择器注册 `st_key`、`st_value`、`st_predicate`，只匹配玩家。
 
-`Storyteller` 在初始化时创建全部组件，并通过构造函数注入依赖。`DialogDirector` 管理每个玩家的 `DialogFrame` 列表：每个对话进入时压入一个 frame，动作耗尽时弹出并恢复下层 frame。`pushDialog` 接受 `allowedContinuation`；列表非空时只能进入列表中的 `DialogRef`。`DialogSessionRunner` 每个游戏刻只处理顶层 frame，检查 `nextActionTick` 后按动作类型推进，执行结束后按对象身份更新原来的 frame。
+## 触发实体与调试
 
-`DialogSessionRunner` 在动作开始的那个游戏刻统一判断 `Action.condition`，条件不通过时结束本次动作，通过时触发 `ActionTickEvent`，随后按动作类型推进。对白动作等待显示时长，显示时长为基础 20 游戏刻，加上人物名称与字面文本的长度，最多 200 游戏刻。命令动作每个游戏刻执行一条命令。分界线不会被执行。`ActionTickEvent` 在每个动作游戏刻触发，监听器通过 `ticksSinceAction` 区分动作开始与后续推进。
+三个无外观实体由 `/summon` 与 NBT 生成。命令通过 `CommandExecutor.run(player, "@s", command)` 以触发玩家为执行者运行，权限为管理员级别；裸写的 `goto`、`expect`、`check`、`return` 自动补 `st` 前缀，裸写的状态命令自动补 `state` 前缀。
 
-动作渲染由 `ActionRenderer` 接口负责。`SimpleDialogueTextRenderer` 只处理对白动作，按人物名称分配颜色，正文为白色，没有人物时正文为灰色；`NpcDialogueTextRenderer` 继承它，通过 `NpcRegistry` 把说话人名称替换成 NPC 定义里的带样式名称；`DebugActionRenderer` 包裹另一个实现；对白动作只有带条件、点击命令、颜色代码或内联命令时才在下一行追加灰色调试文本，命令与等待动作始终追加。
+- `collision_trigger`：`x1`、`y1`、`z1`、`x2`、`y2`、`z2` 是相对实体位置的两个角点偏移，`enter` 与 `leave` 在进入、离开区域时运行。区域内的玩家集合只保存在内存。
+- `interact_trigger`：`runAttack` 与 `runInteract` 在攻击、交互时运行，并阻止原版处理。
+- `block_trigger`：`runPlace` 与 `runBreak` 在实体所在方块的放置、破坏时运行。
 
-`Storyteller` 把顶层方法 `renderDialogue` 注册到 `ActionTickEvent`，渲染与发送逻辑不放在 `DialogSessionRunner` 内。`/st debug` 切换全局调试状态，需要游戏管理员权限。`DebugToggleEvent` 把新状态通知给注册的组件；调试状态开启时，`renderDialogue` 使用 `DebugActionRenderer` 渲染动作。`/st debug dump` 打印执行玩家的玩家状态，`dump global` 与 `dump frame` 分别打印全局状态与当前 frame。每个 `键=值` 条目按每行最多 50 字符排版，键为白色，值为灰色。`/st debug trace` 按 frame 列表顺序打印执行玩家的全部 frame，每行包含序号、脚本 ID、对话 ID、动作下标与已执行游戏刻。`/st debug suspend` 切换执行玩家的挂起标记。
+`TriggerEvents` 与 `CharacterEvents` 在构造函数中注册回调。`/st debug` 切换全局调试状态，需要游戏管理员权限；`DebugToggled` 通知 `TriggerEvents` 与 `DebugStateBroadcaster`。`DebugStatePayload` 把状态同步到客户端 `DebugState`，`TriggerDebugRenderer` 绘制线框。调试模式下，尚未加载的触发实体在构造时读取当前状态，已加载的实体由 `TriggerEvents` 更新；调试棒可以查看触发实体属性。`WorldAnnouncementBroadcaster` 在调试模式下每 20 游戏刻组播一次世界名称与路径。
 
-`/state` 下 `set`、`get`、`del`、`add`、`sub`、`size` 的键名参数会补全对应状态里已有的键；`global` 分支补全全局状态，其他分支补全玩家状态。`set` 写入标量字面量；`add` 在数字上相加、在列表末尾追加元素，键名不存在时创建列表；`sub` 在数字上相减、从列表删除第一个匹配元素；`size` 读取列表大小。`get` 与 `size` 不要求管理员权限，其余状态命令需要管理员权限。
+## NPC 与角色
 
-条件求值错误由 `ScriptConditionEvaluator` 包装为 `ConditionEvaluationException`。`DialogSessionRunner` 在动作执行处捕获，设置 `PlayerState.dialogSuspended`，记录 error 日志；调试模式开启时向全部玩家广播。挂起的玩家不再推进对话，直到手动切换、`/st reset` 或脚本校验和变化。
+`NpcRegistry` 读取 `data/<命名空间>/npc/*.json`，ID 保留命名空间。定义字段为 `name`、`extends`、`visible`、`model`（`id` 或 `gecko`）、`voice`、`events.attack`、`events.interact`、`damageable`、`attributes`、`goals`、`inventory`。`extends` 逐字段继承，`attributes` 合并，`goals` 与 `inventory` 整体替换；未知字段、缺失父定义、继承环、未知实体类型、声音或属性都会让重载失败。
 
-`check <表达式>` 是脚本命令之一。表达式结果为 falsy 值时命令失败，同一条命令序列里后续命令不再执行，通常放在序列开头作为前提条件。表达式变量与动作条件相同。
+`NpcRegistry` 保存 `NpcTemplate` 快照与按纯文本名称建立的索引。模板包含配置、行为工厂与物品栏原型，同一配置的角色共用。`NpcParser` 使用 `RegistryOps` 与自定义物品注册表解析物品栏，槽位范围为 0 到 26。
 
-`DialogDirector` 压入 frame 时从全局状态的 `dialogIntervalTicks` 键读取动作间隔，键不存在时使用 1 游戏刻。该键由 `InternalStateListeners.kt` 中的 guard 监听写入，`StateManager` 在初始化时安装：小数取整、负数按 0 处理、非数值删除该键，服务器启动加载存档时同样生效。间隔写入顶层 frame，当前对话的后续动作一直使用这个值；不同对话压入时读取各自当时的全局值，因此可以有不同速度。
+`storyteller:character` 继承 `PathfinderMob`，实现 `InventoryCarrier` 与 `GeoEntity`。没有 `goals` 时关闭 AI、重力与物理推动，保持静止；存在 `goals` 时启用 AI 与方块碰撞，并按 `priority` 把行为安装到 `goalSelector` 或 `targetSelector`。`damageable` 为 `true` 时接受原版伤害，为 `false` 时免疫伤害。每个服务器游戏刻比较模板实例，定义变化时停止旧行为并重新安装。
 
-条件由 `ScriptConditionEvaluator` 使用 GraalJS 求值。变量来自 `StateManager.view(player)` 的合并结果，包含玩家状态、全局状态、frame 派生变量与名为 `global` 的全局状态映射。表达式必须返回布尔值，其他结果会抛出异常。编译后的表达式按源码缓存。
+角色模型可以是原版实体类型或 GeckoLib 模型。模型、名称与动画列表通过同步数据交给客户端；`CharacterRenderer` 对 GeckoLib 模型使用 `CharacterGeoRenderer`，其他模型缓存代理实体并复用原版渲染器，空模型、`minecraft:player` 与 `minecraft:mannequin` 使用 `ClientMannequin`。对白开始时 `playCharacterSpeech` 查找半径 32 格内名称匹配的最近角色，让它转向玩家、挥手并播放 `voice`。
 
-`StateSelectorOptions` 在 `Storyteller` 初始化时向原版实体选择器注册三个字段：`st_key` 匹配玩家状态里存在的键，`st_value` 按状态值的 `toString()` 结果比较字面量，`st_predicate` 使用 `ScriptConditionEvaluator` 求值条件表达式。`st_value` 必须写在同一个选择器里的 `st_key` 之后；`st_key` 拒绝内部状态键。三个字段只匹配玩家，非玩家实体一律不匹配。
+`NpcDialogueTextRenderer` 通过 `NpcRegistry` 把说话人的纯文本名称替换成定义里的带样式名称，没有对应 NPC 时使用原文。
 
-`CommandTokenPass` 把命令动作的选择器与命令序列注册到 `CommandTokenRegistry`，动作只保留 token。对白文本的点击事件设置为执行 `st run_action <token>`。玩家点击文本后，`ActionCommands` 用 token 取回选择器与命令序列并执行。每个玩家对同一个点击命令 token 只能成功使用一次；每次把带点击事件的对白文本发送给接收者时清除这些玩家的已用状态，脚本重载事件触发时清空已用 token 集合。命令序列以 `repeatable` 开头时，`CommandTokenPass` 去掉修饰符并注册可重复使用的 token。`repeatable` 只允许出现在点击命令里。独立命令动作也会生成 token，但它的 token 由 `DialogSessionRunner` 查表执行，不经过 `run_action`，不消耗已用状态。`CommandTokenRegistry` 按玩家维护允许使用的点击 token 集合，`ActionCommands` 的 `checkCommandScope` 校验 token 是否在这个集合里。`DialogSessionRunner` 在对白动作开始时把点击 token 记入 frame 的 `poppedCommands`，同时加入玩家的允许集合。发送带点击事件的对白文本时，全部接收者也会加入允许集合。`DialogDirector` 压入对话时用新 frame 的 `poppedCommands` 替换允许集合，新对话开始时这个列表通常为空；弹出对话时用下层 frame 的 `poppedCommands` 替换，弹出最后一层时保留结束对话的 token，因此结尾的对白文本不需要额外 `wait` 也能继续点击。命令语法错误始终转换为玩家消息或内联文本，不受这个开关影响。
+## NPC 行为与技能
 
-`DialogScriptRegistry` 用内容校验和标识脚本版本。`DialogScriptChecksum` 将解析后的脚本表规范化为字节流并计算 SHA-256。`apply` 构建包含脚本、点击 token 与校验和的不可变快照，替换快照后触发 `DialogScriptReloadEvent(previous, current)`。`StateManager` 订阅该事件，前后校验和不同时清空在线玩家的 frame 并写入新校验和；离线玩家在加入时处理，校验和一致时保留 frame。
+NPC 的 `goals` 数组每项包含 `type`、`priority`、`selector`（`goal` 或 `target`）与 `args`。原版行为与 `storyteller:use_skill` 由 `NpcGoalParser` 解析；脚本行为由配置脚本通过 `StorytellerConfig.registerGoal` 注册，工厂返回包含 `canUse` 的对象与可选回调，`GoalCreationContext` 提供查询与 `createSkillController`。`storyteller:use_skill` 用状态机播放控制器中的技能。
 
-`DialogFrame` 不保存版本字段。`DialogDirector.currentFrame` 只返回顶层 frame，不做版本比较与对话存在性检查；版本由加入与重载两个入口保证。校验和不会进入 `StateManager.view(player)`，也不能通过 `set`、`get`、`del`、`add`、`sub`、`size` 访问。
-
-## 触发实体
-
-模组注册三个不显示外观的实体，用原版 `/summon` 加 NBT 生成，事件发生时以触发玩家为执行者运行命令。命令通过 `CommandExecutor.run(player, "@s", command)` 执行，权限等级与对话脚本一致；空字符串不执行。裸写的 `goto`、`expect`、`check`、`return` 会被规范化为 `st` 前缀命令，裸写的 `set`、`get`、`del`、`add`、`sub`、`size` 会被规范化为 `state` 前缀命令；进入对话使用 `goto <脚本>:<对话>`。
-
-- `storyteller:collision_trigger`：NBT 字段 `x1`、`y1`、`z1`、`x2`、`y2`、`z2` 是相对实体位置的两个角点偏移，`enter` 与 `leave` 是进入、离开区域时运行的命令。实体每个游戏刻用玩家包围盒与区域求交，非旁观玩家进入时运行一次 `enter`，离开时运行一次 `leave`。区域内的玩家 UUID 集合只保存在内存中，实体重新加载后仍在区域内的玩家会再次收到 `enter`；玩家断线时不运行 `leave`。
-- `storyteller:interact_trigger`：NBT 字段 `runAttack` 与 `runInteract`。服务端在 `UseEntityCallback` 与 `AttackEntityCallback` 中处理，跳过旁观玩家并检查原版交互距离，交互与攻击都会阻止原版处理，实体不受伤。
-- `storyteller:block_trigger`：NBT 字段 `runPlace` 与 `runBreak`，方块位置取实体的 `blockPosition()`。破坏事件在方块移除后运行 `runBreak`；放置事件只处理手持 `BlockItem` 的情况，方块类型发生变化且新方块对应该物品时，在服务器任务队列中运行 `runPlace`。
-
-实体类型在 `Storyteller.onInitialize` 中注册，事件监听由 `Storyteller.init` 构造的 `TriggerEvents` 注册。客户端在 `StorytellerClient` 中为三个实体类型注册 `NoopRenderer`，为 `Character` 注册 `CharacterRenderer`。
-
-`/st debug` 切换调试状态时，`DebugToggleEvent` 通知 `DebugStateBroadcaster`，后者通过 `DebugStatePayload` 把新状态发给全部玩家，玩家加入时也会收到当前状态。客户端把状态保存在 `DebugState` 中。`TriggerDebugRenderer` 在 `LevelRenderEvents.BEFORE_GIZMOS` 中按 `DebugState` 绘制线框：碰撞区域、交互实体包围盒、方块位置与 `Character` 包围盒使用不同颜色，渲染不再依赖实体自己的同步字段。
-
-`TriggerEvents` 仍然把 `debugMode` 写进已加载的触发实体，供服务端 `isPickable` 与调试棒交互使用；新加载的触发实体在构造时读取当时的调试状态，所以未加载区块中的实体在加载后也能得到正确状态。`CollisionTrigger` 与 `BlockTrigger` 的 `isPickable` 只在 `debugMode` 为真时返回真，调试状态下可以用调试棒选中。玩家手持调试棒与触发实体交互时，`TriggerEvents` 把实体属性发到聊天栏；`BlockTrigger` 也可以直接对所在方块使用调试棒查看属性。
-
-`CharacterRenderer` 在 `DebugState` 开启时给代理渲染状态写入 `outlineColor`，代理模型会走原版实体轮廓通道，得到类似发光效果的轮廓；同时 `TriggerDebugRenderer` 给角色画琥珀色包围盒。调试状态不写进 `Character` 的实体数据，未加载区块中的角色不受影响。
-
-## NPC 系统
-
-`NpcRegistry` 是服务端数据包重载监听器，注册 ID 为 `storyteller:npc_specs`。它读取 `data/<命名空间>/npc/` 下的 `.json` 文件，允许子目录；NPC ID 使用完整命名空间标识，例如 `data/mypack/npc/elder.json` 的 ID 是 `mypack:elder`。定义字段为 `name`、`extends`、`visible`、`model.id`、`voice`、`events.attack`、`events.interact`，所有字段可选。`visible` 默认 `true`，`model` 为空时使用 mannequin，`voice` 默认 `minecraft:entity.villager.ambient`，事件命令默认空字符串。
-
-`extends` 逐字段继承父定义，子定义出现的字段覆盖父定义。父定义缺失、继承形成环、未知字段、未知实体类型、未知声音事件都会让重载失败。名称使用 `&` 或 `§` 格式代码，解析后同时保存带样式 `Component` 与去除样式后的纯文本。多个定义可以共享去除样式后的名称，`NpcRegistry` 按 ID 排序保留第一个用于对白名称解析。
-
-`NpcDialogueTextRenderer` 通过 `NpcRegistry` 把说话人的纯文本名称替换成定义里的带样式名称，仍然保留自动分配的说话人颜色。对白说话人没有对应 NPC 时使用原文。
-
-`storyteller:character` 实体继承 `Mob`，关闭 AI、重力与物理推动，保持静止，设为持久存在，可以被选中，不接受伤害。NBT 字段 `npc` 保存 NPC ID，`customName` 使用原版字段。实体每个游戏刻重新读取 NPC 定义，定义实例变化时更新同步的模型 ID 与可见状态。有效名称优先取 `customName`，否则取定义里的名称。`CharacterEvents` 在交互与攻击时执行定义里的 `interact`、`attack` 命令，以玩家为执行者，并阻止原版交互与伤害。
-
-顶层方法 `playCharacterSpeech` 监听 `ActionTickEvent`，在对白动作开始的那个游戏刻查找执行玩家半径 32 格内名称匹配的角色，选择最近的一个，让它转向玩家、挥动主手并在自身位置播放 `voice`。模型通过同步的实体类型 ID 交给客户端；`CharacterRenderer` 按模型缓存一个代理实体，把角色位置、朝向与挥手状态复制给它，再用原实体渲染器提交模型。空模型与 `minecraft:player` 使用 `ClientMannequin`。
+技能定义来自 `data/<命名空间>/skill/*.json` 或 `registerSkill`，动画定义来自 `data/<命名空间>/animation/*.json`，时间轴标记为 `storyteller:emit <事件名>`。`SkillController` 保存每个动作别名的冷却与播放记录，`ScriptFunctionRunner.compileGoalCondition` 把 `when` 表达式编译为 `GoalCondition`。配置格式、可用参数与生命周期见 `docs/reference/npc-behavior.md`。
 
 ## 自定义物品
 
-`CustomItemRegistry` 是服务端数据包重载监听器，注册 ID 为 `storyteller:item_specs`。它读取 `data/<命名空间>/item/` 下的 `.json` 文件，允许子目录；物品定义 ID 使用完整命名空间标识，例如 `data/mypack/item/elder_staff.json` 的 ID 是 `mypack:elder_staff`。
+`CustomItemRegistry` 读取 `data/<命名空间>/item/*.json`，字段为 `base`、`model`、`components`。`components` 交给 `DataComponentPatch.CODEC`，键前加 `!` 删除继承的 component；完整解码在 `/st give` 时用 `RegistryOps` 完成。`CustomItemSpec.createStack` 以 `base` 物品与补丁构造 `ItemStack`，写入 `item_model` 与 `custom_data` 的 `storyteller:item` 标记，并用 `ItemStack.validateStrict` 校验。`/st give` 按最大堆叠数拆分，放不下的部分掉落在玩家附近。
 
-定义字段：
+六个交互组件 `storyteller:use`、`use_on_block`、`use_on_entity`、`attack_entity`、`attack_block`、`consume` 的值是 `ItemAction`。`ItemInteractionEvents` 注册五个 Fabric 回调，`cancel` 为 `true` 时返回 `SUCCESS`；`consume` 由 `LivingEntityCompleteUsingItemMixin` 触发。配方与战利品表的 `#<定义ID>` 由 `stc` 的 itemrewrite pass 展开，详见 `toolchain/AGENTS.md`。
 
-- `base`：必填，已注册的非空气物品 ID，用来继承默认 component。
-- `model`：必填，物品模型 ID，客户端资源包需要在 `assets/<命名空间>/items/<路径>.json` 提供对应模型。
-- `components`：可选，JSON 对象，键为 component ID，值按该 component 的 codec 解析。键前加 `!` 且值为 `{}` 删除继承来的 component。`minecraft:item_model` 不允许写在这里，模型由 `model` 字段决定。
+## Mixin 与资源展开
 
-`DataComponentPatch.CODEC` 与原版战利品表 `minecraft:set_components` 使用同一个 codec，因此 `components` 直接使用 JSON 对象。加载阶段校验 JSON 结构、`base`、component 键与重复 ID；component 的值可能引用动态注册表，完整解码在 `/st give` 时用 `RegistryOps` 完成，失败时命令直接报错。
+- 通用 Mixin：`src/main/resources/storyteller.mixins.json`，包名 `io.ib67.mods.storyteller.mixin`，类登记在 `mixins` 数组。
+- 客户端 Mixin：`src/client/resources/storyteller.client.mixins.json`，包名 `io.ib67.mods.storyteller.mixin.client`，类登记在 `client` 数组。
 
-物品直接使用 `base` 对应的物品类型。构造物品时以 `base` 的默认 component 为底，叠加定义补丁，写入 `item_model`，并在 `custom_data` 的 `storyteller:item` 键写入定义 ID。定义重载只影响之后给出的物品，已经存在的物品保留原 component。
-
-`/st give <目标> <物品> [数量]` 需要游戏管理员权限，使用原版实体选择器，按物品最大堆叠数拆分，放不下的部分掉落在玩家附近。物品定义 ID 补全由 `CustomItemArgument` 提供。
-
-模组注册六个交互命令组件：`storyteller:use`、`storyteller:use_on_block`、`storyteller:use_on_entity`、`storyteller:attack_entity`、`storyteller:attack_block`、`storyteller:consume`。值都是 `ItemAction`，字段为 `commands` 与 `cancel`。`commands` 按分号拆分，`\;` 表示字面分号，空字符串不运行命令；`cancel` 默认 `false`，为 `true` 时命令执行后阻止对应原版交互。`ItemInteractionEvents` 注册五个 Fabric 回调，并在 `TriggerEvents` 与 `CharacterEvents` 之前构造；`cancel` 为 `true` 时返回 `SUCCESS`，会停止后续监听器。`consume` 由 `LivingEntityCompleteUsingItemMixin` 在 `LivingEntity.completeUsingItem` 的 HEAD 触发，通过静态 `ItemConsumeEvent` 通知 `ItemInteractionEvents`；返回 `true` 时调用 `stopUsingItem()` 并取消原版方法，物品不会被消耗。命令通过 `CommandExecutor.run(player, "@s", commands)` 执行，与触发实体一致。
-
-配方与战利品表通过 `#<定义ID>` 引用自定义物品，由 `stc build` 的 `itemrewrite` pass 展开。配方原料改写为 Fabric 的 `fabric:custom_data` 原料，按 `base` 与 `custom_data` 里的 `storyteller:item` 标记匹配；备选数组改写为 `fabric:any`。配方 `result` 与战利品表物品条目改写为 `base` 物品 ID 加完整组件补丁；战利品表 `minecraft:item` 条目在 `modifier` 最前面插入 `minecraft:set_components`，`minecraft:tag` 条目转换为其引用的物品条目。产出引用未知定义会让构建失败。
-
-## Mixin 配置
-
-- 通用 Mixin：`src/main/resources/storyteller.mixins.json`，包名为 `io.ib67.mods.storyteller.mixin`，类登记在 `mixins` 数组。
-- 客户端 Mixin：`src/client/resources/storyteller.client.mixins.json`，包名为 `io.ib67.mods.storyteller.mixin.client`，类登记在 `client` 数组。
-
-两边的 `injectors.defaultRequire` 都是 1，`overwrites.requireAnnotations` 都是 true。新增 Mixin 类后必须在对应的 JSON 数组里登记，否则不会生效。
-
-## 资源展开
-
-`fabric.mod.json` 中的 `${version}`、`${minecraft_version}`、`${loader_version}`、`${kotlin_loader_version}` 由 `processResources` 任务展开。在 `fabric.mod.json` 中新增占位符时，需要同步在 `build.gradle.kts` 的 `inputs.property` 与 `expand` 中补上对应属性。
+新增 Mixin 类后必须在对应 JSON 数组登记。`fabric.mod.json` 中的 `${version}`、`${minecraft_version}`、`${loader_version}`、`${geckolib_version}`、`${kotlin_loader_version}` 由 `processResources` 展开；新增占位符时同步修改 `build.gradle.kts` 的 `inputs.property` 与 `expand`。
 
 ## 编码约定
 
 - 不写行内注释与解释性注释。`DialogParser` 顶部的 KDoc 是脚本文法说明，修改文法时同步维护。
-- 辅助数据类（包括使用普通 `class` 声明的类型）应在类声明上添加简短的 KDoc，说明用途和生命周期。例如，说明实例在何时创建、由哪些对象共享，或在何时替换。
+- 辅助数据类（包括使用普通 `class` 声明的类型）在类声明上添加简短的 KDoc，说明用途与生命周期。
 - 只被使用一次的字面量常量直接写在使用位置，不单独定义；包含对象构造的常量不受此限制。
 - 源代码中的字符串信息统一使用英语，包括异常消息、命令提示、日志与测试数据。
-- 需要监听事件的类在构造函数中接收对应的事件对象，并在构造函数内自行注册回调，监听方法保持私有。外部组件只负责构造对象，不得代替对象注册事件监听，也不得在类上公开专供外部调用的监听方法。
+- 需要监听事件的类在构造函数中接收 `EventBus` 或对应的事件对象，并在构造函数内注册回调；监听方法保持私有，外部组件只负责构造对象。
 
 ## 测试
 
-测试位于 `src/test/kotlin`，使用 JUnit 6，通过 `gradle test` 运行。测试直接构造 Minecraft 类型与临时资源包，不使用 mock。
-
-`DialogScriptRegistry` 是普通类，测试各自创建实例，脚本 ID 只需在单个实例内唯一。
+测试位于 `src/test/kotlin`，使用 JUnit 6，通过 `gradle test` 运行。测试直接构造 Minecraft 类型与临时资源包，不使用 mock。`DialogScriptRegistry`、`NpcRegistry` 等业务注册表与状态组件都是普通类，测试各自创建实例。
 
 ## 工具链
 
-`toolchain/` 存放对话脚本工具链：Go 编写的 `stc`（语言服务器、lint、build、fmt）与 VS Code 扩展。工作区配置、命令、编辑器集成、日志与测试工作区的详细说明见 `toolchain/CLAUDE.md`。
+`toolchain/` 存放对话脚本工具链：Go 编写的 `stc` 提供语言服务器、lint、build、fmt 与数据包处理管道，VS Code 扩展提供编辑器支持。工作区配置、命令、编辑器集成、日志与测试工作区的详细说明见 `toolchain/AGENTS.md`。
 
 ## 架构约束
 
-- 玩家状态只存放在 `PlayerState` 中，全局状态只存放在 `StateManager.globalState` 中，其他位置不允许再保存同一份状态。
-- 业务组件使用普通类，依赖通过构造函数注入，在 `Storyteller` 初始化时创建并传递。`CommandTokenRegistry` 与 `TypedKeyMapCodec` 是全局查表，以 `object` 形式存在；其他位置不要新增 `object`。
+- 玩家状态只存放在 `PlayerState` 中，全局状态只存放在 `StateManager.globalState` 中，其他位置不允许保存同一份状态。
+- 业务组件使用普通类，依赖通过构造函数注入，在 `Storyteller` 初始化时创建并传递。`CommandTokenRegistry`、`TypedKeyMapCodec`、`KnownKeys` 与 `DialogScriptChecksum` 是现有的 `object`；其他位置不要新增 `object`。
 - 动作执行表现为 `PlayerState` 的状态更新，保持无状态与原子化；玩家中途离线时不能依赖进程内额外状态。
-- `org.graalvm.polyglot.Value` 只允许出现在读取或执行 JavaScript 的代码里：`StorytellerConfig` 接收 `registerGoal` 与 `registerSkill` 参数的入口、`ScriptGoalFactory` 创建行为实例的代码、`SkillDefinition.fromScript`，以及实现 `ProxyObject` 与 `ProxyArray` 的类。其他 Kotlin 类型通过函数接口、数据类或普通值接收脚本结果，字段和方法签名中不出现 `Value`。
+- `org.graalvm.polyglot.Value` 只出现在读取或执行 JavaScript 的适配代码中：`ScriptFunctionRegistry`、`ScriptFunctionRunner`、`StorytellerConfig` 的注册入口、`ScriptGoalFactory`、`GoalCreationContext`、`SkillDefinition.fromScript`，以及实现 `ProxyObject` 与 `ProxyArray` 的类。其他 Kotlin 类型通过函数接口、数据类或普通值接收脚本结果。
