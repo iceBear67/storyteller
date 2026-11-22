@@ -715,3 +715,26 @@ func TestCRLFLines(t *testing.T) {
 		t.Fatalf("unexpected second dialogue")
 	}
 }
+
+func TestTryCommand(t *testing.T) {
+	requireDiagnostic(t, analyze("[try]"), "try requires a command")
+	requireDiagnostic(t, analyze("[st try]"), "try requires a command")
+	requireDiagnostic(t, Analyze("[try goto missing]", "main"), "Unknown dialog: missing")
+	requireDiagnostic(t, analyze("[st try set]"), "set requires a key")
+	requireDiagnostic(t, analyze("Alice: $try goto next$"), "Flow command cannot be used in an inline command: try goto next")
+	requireDiagnostic(t, analyze("Alice: $st try return$"), "Flow command cannot be used in an inline command: st try return")
+	requireDiagnostic(t, analyze("Alice: $try state set k 1$"), "Flow command cannot be used in an inline command: try state set k 1")
+	requireNoDiagnostics(t, Analyze("--- next\n[try goto next]\n[try set global k 1]\n[st try clear @s minecraft:apple 1]\nAlice: $try get k$", "main"))
+
+	script := analyze("[try check flag]")
+	requireNoDiagnostics(t, script)
+	if len(script.Tokens[0]) < 4 {
+		t.Fatalf("expected tokens for [try check flag], got %+v", script.Tokens[0])
+	}
+	if script.Tokens[0][1].Type != TokenKeyword || spanTextOf(script, 0, script.Tokens[0][1].Span) != "try" {
+		t.Fatalf("expected try keyword token, got %+v", script.Tokens[0][1])
+	}
+	if script.Tokens[0][2].Type != TokenKeyword || spanTextOf(script, 0, script.Tokens[0][2].Span) != "check" {
+		t.Fatalf("expected inner check keyword token, got %+v", script.Tokens[0][2])
+	}
+}

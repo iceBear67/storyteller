@@ -217,7 +217,14 @@
           "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*\\brepeatable\\b(?=\\s*;)"
         },
         {
-          "begin": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*(?:(st)\\s+)?(check)(?=\\s)",
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$)|(?<=\\btry\\s))\\s*(?:(st)\\s+)?(try)(?=\\s|;|\\]|\\$|$)",
+          "captures": {
+            "1": { "name": "keyword.control.storyteller" },
+            "2": { "name": "keyword.control.storyteller" }
+          }
+        },
+        {
+          "begin": "(?:(?<=\\[)|(?<=;)|(?<=\\$)|(?<=\\btry\\s))\\s*(?:(st)\\s+)?(check)(?=\\s)",
           "beginCaptures": {
             "1": { "name": "keyword.control.storyteller" },
             "2": { "name": "keyword.control.storyteller" }
@@ -230,7 +237,7 @@
           ]
         },
         {
-          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*(?:(st)\\s+)?(goto)(?:\\s+([^\\s;\\]\\$]+))?",
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$)|(?<=\\btry\\s))\\s*(?:(st)\\s+)?(goto)(?:\\s+([^\\s;\\]\\$]+))?",
           "captures": {
             "1": { "name": "keyword.control.storyteller" },
             "2": { "name": "keyword.control.storyteller" },
@@ -238,7 +245,7 @@
           }
         },
         {
-          "begin": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*(?:(st)\\s+)?(expect)(?=\\s|;|\\]|$)",
+          "begin": "(?:(?<=\\[)|(?<=;)|(?<=\\$)|(?<=\\btry\\s))\\s*(?:(st)\\s+)?(expect)(?=\\s|;|\\]|$)",
           "beginCaptures": {
             "1": { "name": "keyword.control.storyteller" },
             "2": { "name": "keyword.control.storyteller" }
@@ -252,7 +259,7 @@
           ]
         },
         {
-          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*(?:(st)\\s+)?(return)(?:\\s+(all)(?=\\s|;|\\]|$))?",
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$)|(?<=\\btry\\s))\\s*(?:(st)\\s+)?(return)(?:\\s+(all)(?=\\s|;|\\]|$))?",
           "captures": {
             "1": { "name": "keyword.control.storyteller" },
             "2": { "name": "keyword.control.storyteller" },
@@ -267,7 +274,7 @@
           }
         },
         {
-          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*(?:(state)\\s+)?(set|add|sub|get|del|size)(?=\\s)(?:\\s+(global|frame)(?=\\s))?(?:\\s+([A-Za-z0-9_.-]+))?",
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$)|(?<=\\btry\\s))\\s*(?:(state)\\s+)?(set|add|sub|get|del|size)(?=\\s)(?:\\s+(global|frame)(?=\\s))?(?:\\s+([A-Za-z0-9_.-]+))?",
           "captures": {
             "1": { "name": "keyword.control.storyteller" },
             "2": { "name": "keyword.control.storyteller" },
@@ -276,14 +283,14 @@
           }
         },
         {
-          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*(st)\\s+(run|give|reset|debug)(?=\\s|;|\\]|\\$|$)",
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$)|(?<=\\btry\\s))\\s*(st)\\s+(run|give|reset|debug)(?=\\s|;|\\]|\\$|$)",
           "captures": {
             "1": { "name": "keyword.control.storyteller" },
             "2": { "name": "keyword.control.storyteller" }
           }
         },
         {
-          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*([a-zA-Z_][a-zA-Z0-9_:-]*)(?=\\s|;|\\]|\\$|$)",
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$)|(?<=\\btry\\s))\\s*([a-zA-Z_][a-zA-Z0-9_:-]*)(?=\\s|;|\\]|\\$|$)",
           "captures": {
             "1": { "name": "entity.name.function.mcfunction" }
           }

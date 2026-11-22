@@ -188,6 +188,10 @@ func commandFlowWord(raw string, command Command) string {
 func (s *Script) checkCommand(line int, command Command, context commandContext) {
 	raw := s.Lines[line].Text
 	keyword := spanText(raw, command.FirstWord)
+	if keyword == "try" {
+		s.checkTryCommand(line, command, context, 1)
+		return
+	}
 	if keyword == "state" {
 		s.checkStateCommand(line, command, context)
 		return
@@ -206,19 +210,37 @@ func (s *Script) checkCommand(line int, command Command, context commandContext)
 }
 
 func (s *Script) checkStCommand(line int, command Command, context commandContext) {
-	if context == contextInlineCommand {
-		return
-	}
 	raw := s.Lines[line].Text
 	words := wordSpans(raw, command.Span)
 	if len(words) < 2 {
 		return
 	}
 	subcommand := spanText(raw, words[1])
+	if subcommand == "try" {
+		s.checkTryCommand(line, command, context, 2)
+		return
+	}
+	if context == contextInlineCommand {
+		return
+	}
 	if _, ok := stCommands[subcommand]; !ok {
 		return
 	}
 	s.checkFlowCommand(line, command, subcommand, 2)
+}
+
+func (s *Script) checkTryCommand(line int, command Command, context commandContext, start int) {
+	raw := s.Lines[line].Text
+	words := wordSpans(raw, command.Span)
+	if len(words) <= start {
+		s.addDiagnostic(line, command.Span, SeverityError, "try requires a command")
+		return
+	}
+	inner := Command{
+		Span:      Span{Start: words[start].Start, End: command.Span.End},
+		FirstWord: words[start],
+	}
+	s.checkCommand(line, inner, context)
 }
 
 func (s *Script) checkStateCommand(line int, command Command, context commandContext) {

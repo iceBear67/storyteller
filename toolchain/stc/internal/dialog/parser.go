@@ -668,8 +668,11 @@ func (s *Script) parseText(index int, span Span) []TextSegment {
 func (s *Script) rejectFlowCommands(index int, commands []Command) {
 	raw := s.Lines[index].Text
 	for _, command := range commands {
-		words := wordSpans(raw, command.Span)
-		keyword := spanText(raw, command.FirstWord)
+		words := unwrapTryWords(raw, wordSpans(raw, command.Span))
+		if len(words) == 0 {
+			continue
+		}
+		keyword := spanText(raw, words[0])
 		if keyword == "state" {
 			if len(words) > 1 {
 				subcommand := spanText(raw, words[1])
@@ -696,6 +699,22 @@ func (s *Script) rejectFlowCommands(index int, commands []Command) {
 		s.addDiagnostic(index, command.Span, SeverityError,
 			"Flow command cannot be used in an inline command: "+spanText(raw, command.Span))
 	}
+}
+
+func unwrapTryWords(raw string, words []Span) []Span {
+	for len(words) > 0 {
+		first := spanText(raw, words[0])
+		if first == "try" {
+			words = words[1:]
+			continue
+		}
+		if first == "st" && len(words) > 1 && spanText(raw, words[1]) == "try" {
+			words = words[2:]
+			continue
+		}
+		break
+	}
+	return words
 }
 
 func isColorCode(char byte) bool {

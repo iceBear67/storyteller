@@ -68,6 +68,9 @@ internal class FabricEvents(events: EventBus) {
         CommandRegistrationCallback.EVENT.register { dispatcher, context, selection ->
             events.publishFabric<CommandRegistrationCallback> { it.register(dispatcher, context, selection) }
         }
+        PlayerBlockBreakEvents.BEFORE.register { level, player, pos, state, entity ->
+            events.interact(true) { it: PlayerBlockBreakEvents.Before -> it.beforeBlockBreak(level, player, pos, state, entity) }
+        }
         PlayerBlockBreakEvents.AFTER.register { level, player, pos, state, entity ->
             events.publishFabric<PlayerBlockBreakEvents.After> { it.afterBlockBreak(level, player, pos, state, entity) }
         }

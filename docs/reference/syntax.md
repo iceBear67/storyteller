@@ -74,7 +74,7 @@
 - **字面文本**与转义 `\#`、`\$`。
 - **颜色与样式代码**：`&0`–`&9`、`&a`–`&f`、`&k`（混淆）、`&l`（粗体）、`&m`（删除线）、`&n`（下划线）、`&o`（斜体）、`&r`（重置），不区分大小写，仅作用于当前行。
 - **内联命令**：`$命令序列$`（内容不可为空）。渲染时执行一次并按序拼接输出；命令报错时将错误文本直接拼进正文（如 `Unknown state key`）。
-  - **禁止**在内联命令中使用流程与写状态命令：`expect`、`check`、`goto`、`return`、`wait`、`set`、`del`、`add`、`sub`（含 `state set/del/add/sub`），加载期报 `Flow command cannot be used in an inline command`。允许只读命令 `get`、`size` 及原版查询命令。
+  - **禁止**在内联命令中使用流程与写状态命令：`expect`、`check`、`goto`、`return`、`wait`、`set`、`del`、`add`、`sub`（含 `state set/del/add/sub` 以及被 `try` 包裹的上述命令），加载期报 `Flow command cannot be used in an inline command`。允许只读命令 `get`、`size`、`try get`/`try size` 及原版查询命令。
 
 ### 说话人显示与配色
 
@@ -88,7 +88,7 @@
 
 - **语法**：`["repeatable" ";"] 命令 { ";" 命令 }`。每条命令去两端空白且不可为空；字面分号写成 `\;`（在 JSON 字符串中需双反斜杠写成 `\\;`）。
 - **裸名自动补前缀**（[CommandExecutor.kt](https://github.com/iceBear67/storyteller/blob/master/src/main/kotlin/io/ib67/mods/storyteller/dialog/runner/CommandExecutor.kt)，在对话脚本、触发实体与自定义物品交互中统一生效）：
-  - `expect`、`check`、`goto`、`return` → 自动补 `st `
+  - `expect`、`check`、`goto`、`return`、`try` → 自动补 `st `
   - `set`、`get`、`del`、`add`、`sub`、`size` → 自动补 `state `
   - 若需调用原版同名命令（例如原版 `return`），需置于 `execute ... run` 之后。
 - **选择器**：默认 `@s`，必须以 `@` 开头且不含空白。匹配多实体时对每个实体执行整条序列；Storyteller 脚本命令遇到非玩家实体会报错，原版命令正常以该实体为源执行。

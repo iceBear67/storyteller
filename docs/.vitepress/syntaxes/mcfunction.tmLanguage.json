@@ -17,7 +17,7 @@
     "storyteller-command": {
       "patterns": [
         {
-          "match": "(?:^\\s*(/)?|(?<=\\brun\\s))(st)\\s+(expect|check|goto|return|reset|run_action|run|give|debug)(?=\\s|$)(?:\\s+(all|suspend|trace|dump)(?=\\s|$)(?:\\s+(global|frame)(?=\\s|$))?)?",
+          "match": "(?:^\\s*(/)?|(?<=\\brun\\s)|(?<=\\btry\\s))(st)\\s+(expect|check|goto|return|reset|run_action|run|give|debug|try)(?=\\s|$)(?:\\s+(all|suspend|trace|dump)(?=\\s|$)(?:\\s+(global|frame)(?=\\s|$))?)?",
           "captures": {
             "1": { "name": "punctuation.definition.command.mcfunction" },
             "2": { "name": "keyword.control.storyteller.mcfunction" },
@@ -27,7 +27,7 @@
           }
         },
         {
-          "match": "(?:^\\s*(/)?|(?<=\\brun\\s))(state)\\s+(set|get|del|add|sub|size)(?=\\s|$)(?:\\s+(global|frame)(?=\\s|$))?(?:\\s+([A-Za-z0-9_.-]+))?",
+          "match": "(?:^\\s*(/)?|(?<=\\brun\\s)|(?<=\\btry\\s))(state)\\s+(set|get|del|add|sub|size)(?=\\s|$)(?:\\s+(global|frame)(?=\\s|$))?(?:\\s+([A-Za-z0-9_.-]+))?",
           "captures": {
             "1": { "name": "punctuation.definition.command.mcfunction" },
             "2": { "name": "keyword.control.storyteller.mcfunction" },
@@ -48,7 +48,7 @@
           }
         },
         {
-          "match": "(?:^\\s*(/)?|(?<=\\brun\\s))([a-zA-Z_][a-zA-Z0-9_:-]*)(?=\\s|$)",
+          "match": "(?:^\\s*(/)?|(?<=\\brun\\s)|(?<=\\btry\\s))([a-zA-Z_][a-zA-Z0-9_:-]*)(?=\\s|$)",
           "captures": {
             "1": { "name": "punctuation.definition.command.mcfunction" },
             "2": { "name": "entity.name.function.mcfunction" }

@@ -6,6 +6,8 @@ import io.ib67.mods.storyteller.DebugToggleEvent
 import io.ib67.mods.storyteller.dialog.DialogScriptRegistry
 import io.ib67.mods.storyteller.dialog.runner.CommandExecutor
 import io.ib67.mods.storyteller.dialog.runner.ScriptConditionEvaluator
+import io.ib67.mods.storyteller.dialog.runner.executeCommand
+import io.ib67.mods.storyteller.dialog.runner.normalizeCommand
 import io.ib67.mods.storyteller.dialog.session.DialogDirector
 import io.ib67.mods.storyteller.script.ScriptFunctionRegistry
 import io.ib67.mods.storyteller.script.ScriptFunctionRunner
@@ -19,6 +21,7 @@ import io.ib67.mods.storyteller.event.publishFabric
 import net.minecraft.ChatFormatting
 import net.minecraft.SharedConstants
 import net.minecraft.commands.CommandBuildContext
+import net.minecraft.commands.CommandSource
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.core.RegistryAccess
@@ -119,6 +122,7 @@ class StorytellerCommandsTest {
         assertFalse("expect" in nodes("st expect"))
         assertFalse("debug" in nodes("st debug"))
         assertFalse("run" in nodes("st run foo"))
+        assertFalse("try" in nodes("st try state get global k"))
     }
 
     @Test
@@ -367,6 +371,63 @@ class StorytellerCommandsTest {
             dispatcher.execute("state set global huge 1e999", source)
         }
         assertFalse(state.globalState.contains(TypedKey.of<Any>("huge")))
+    }
+
+    @Test
+    fun `st try executes bare commands and preserves success output`() {
+        val state = createStateManager()
+        val dispatcher = dispatcher(DebugToggleEvent(), state)
+        val messages = mutableListOf<String>()
+        val source = recordingSource(messages)
+        assertTrue(executeCommand(dispatcher, source, "try set global answer 42"))
+        assertEquals(42, state.globalState[TypedKey.of<Any>("answer")])
+        assertTrue(executeCommand(dispatcher, source, "try get global answer"))
+        assertEquals(listOf("42"), messages)
+    }
+
+    @Test
+    fun `st try suppresses command failures syntax errors and runtime exceptions`() {
+        installScripts("broken" to "throw new Error('boom');")
+        val state = createStateManager()
+        val dispatcher = dispatcher(DebugToggleEvent(), state)
+        dispatcher.register(
+            Commands.literal("explode").executes {
+                throw IllegalStateException("boom")
+            },
+        )
+        val messages = mutableListOf<String>()
+        val source = recordingSource(messages)
+
+        assertFalse(executeCommand(dispatcher, source, "state get global missing"))
+        assertEquals(1, messages.size)
+        messages.clear()
+
+        assertTrue(executeCommand(dispatcher, source, "try get global missing"))
+        assertTrue(executeCommand(dispatcher, source, "try st run test:broken"))
+        assertTrue(executeCommand(dispatcher, source, "try nonexistent_command arg"))
+        assertTrue(executeCommand(dispatcher, source, "try explode"))
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
+    fun `normalizeCommand prefixes bare try with st`() {
+        assertEquals("st try clear @s minecraft:apple 1", normalizeCommand("try clear @s minecraft:apple 1"))
+        assertEquals("st try set x 1", normalizeCommand("/try set x 1"))
+    }
+
+    private fun recordingSource(messages: MutableList<String>): CommandSourceStack {
+        val collector = object : CommandSource {
+            override fun sendSystemMessage(message: Component) {
+                messages += message.string
+            }
+
+            override fun acceptsSuccess(): Boolean = true
+
+            override fun acceptsFailure(): Boolean = true
+
+            override fun shouldInformAdmins(): Boolean = false
+        }
+        return Commands.createCompilationContext(LevelBasedPermissionSet.OWNER).withSource(collector)
     }
 
     private fun createStateManager(): StateManager = StateManager(dialogScripts)

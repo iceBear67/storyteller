@@ -20,10 +20,8 @@ import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.player.Player
-import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
-import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
@@ -44,7 +42,10 @@ class TriggerEvents(
         events.listen<DebugToggled> { onDebugToggle(it.enabled) }
         events.listenFabric(UseEntityCallback(::onUseEntity))
         events.listenFabric(AttackEntityCallback(::onAttackEntity))
-        events.listenFabric(PlayerBlockBreakEvents.After(::onBlockBreak))
+        events.listenFabric(PlayerBlockBreakEvents.Before(::onBeforeBlockBreak))
+        events.listenFabric(PlayerBlockBreakEvents.After(::onAfterBlockBreak))
+        events.listen<BlockPlaceBeforeEvent>(listener = ::onBeforeBlockPlace)
+        events.listen<BlockPlaceAfterEvent>(listener = ::onAfterBlockPlace)
         events.listenFabric(BlockEvents.UseItemOnCallback(::onUseItemOn))
     }
 
@@ -88,18 +89,73 @@ class TriggerEvents(
         return InteractionResult.SUCCESS
     }
 
-    private fun onBlockBreak(
+    private fun onBeforeBlockBreak(
+        level: Level,
+        player: Player,
+        pos: BlockPos,
+        state: BlockState,
+        blockEntity: BlockEntity?,
+    ): Boolean {
+        if (level !is ServerLevel || player !is ServerPlayer || player.isSpectator) {
+            return true
+        }
+        return !evaluateBeforeBlockTriggers(level, player, pos) { it.breakCommand }
+    }
+
+    private fun onAfterBlockBreak(
         level: Level,
         player: Player,
         pos: BlockPos,
         state: BlockState,
         blockEntity: BlockEntity?,
     ) {
-        if (level !is ServerLevel || player !is ServerPlayer) {
+        if (level !is ServerLevel || player !is ServerPlayer || player.isSpectator) {
             return
         }
+        runAfterBlockTriggers(level, player, pos) { it.breakCommand }
+    }
+
+    private fun onBeforeBlockPlace(event: BlockPlaceBeforeEvent) {
+        if (evaluateBeforeBlockTriggers(event.level, event.player, event.pos) { it.placeCommand }) {
+            event.cancel()
+        }
+    }
+
+    private fun onAfterBlockPlace(event: BlockPlaceAfterEvent) {
+        runAfterBlockTriggers(event.level, event.player, event.pos) { it.placeCommand }
+    }
+
+    private fun evaluateBeforeBlockTriggers(
+        level: ServerLevel,
+        player: ServerPlayer,
+        pos: BlockPos,
+        command: (BlockTrigger) -> String,
+    ): Boolean {
         for (trigger in blockTriggersAt(level, pos)) {
-            runCommand(player, trigger.breakCommand)
+            val strategy = trigger.cancelStrategy
+            if (strategy == BlockCancelStrategy.NEVER) {
+                continue
+            }
+            val raw = command(trigger)
+            val hasCommand = raw.isNotBlank()
+            val succeeded = if (hasCommand) runCommand(player, raw) else true
+            if (strategy.shouldCancel(hasCommand, succeeded)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun runAfterBlockTriggers(
+        level: ServerLevel,
+        player: ServerPlayer,
+        pos: BlockPos,
+        command: (BlockTrigger) -> String,
+    ) {
+        for (trigger in blockTriggersAt(level, pos)) {
+            if (trigger.cancelStrategy == BlockCancelStrategy.NEVER) {
+                runCommand(player, command(trigger))
+            }
         }
     }
 
@@ -112,41 +168,17 @@ class TriggerEvents(
         hand: InteractionHand,
         hitResult: BlockHitResult,
     ): InteractionResult? {
-        if (level !is ServerLevel || player !is ServerPlayer) {
+        if (level !is ServerLevel || player !is ServerPlayer || stack.item != Items.DEBUG_STICK) {
             return null
         }
-        if (stack.item == Items.DEBUG_STICK) {
-            val triggers = blockTriggersAt(level, pos)
-            if (triggers.isNotEmpty()) {
-                for (trigger in triggers) {
-                    showProperties(player, trigger)
-                }
-                return InteractionResult.SUCCESS
-            }
+        val triggers = blockTriggersAt(level, pos)
+        if (triggers.isEmpty()) {
             return null
         }
-        if (stack.item !is BlockItem) {
-            return null
+        for (trigger in triggers) {
+            showProperties(player, trigger)
         }
-        val target = BlockPlaceContext(player, hand, stack, hitResult).clickedPos
-        if (blockTriggersAt(level, target).isEmpty()) {
-            return null
-        }
-        val before = level.getBlockState(target)
-        val placedItem = stack.item
-        level.server.execute {
-            if (player.hasDisconnected()) {
-                return@execute
-            }
-            val after = level.getBlockState(target)
-            if (after.isAir || after.block == before.block || after.block.asItem() != placedItem) {
-                return@execute
-            }
-            for (trigger in blockTriggersAt(level, target)) {
-                runCommand(player, trigger.placeCommand)
-            }
-        }
-        return null
+        return InteractionResult.SUCCESS
     }
 
     private fun onDebugToggle(enabled: Boolean) {
@@ -188,6 +220,7 @@ class TriggerEvents(
                 "pos" to "${entity.blockPosition().x}, ${entity.blockPosition().y}, ${entity.blockPosition().z}",
                 "runPlace" to entity.placeCommand,
                 "runBreak" to entity.breakCommand,
+                "cancel" to entity.cancelStrategy.serializedName,
             )
             else -> return
         }
@@ -199,10 +232,10 @@ class TriggerEvents(
             it.blockPosition() == pos
         }
 
-    private fun runCommand(player: ServerPlayer, command: String) {
+    private fun runCommand(player: ServerPlayer, command: String): Boolean {
         if (command.isEmpty() || player.hasDisconnected()) {
-            return
+            return false
         }
-        commandExecutor.run(player, CommandCall.DEFAULT_SELECTOR, command)
+        return commandExecutor.run(player, CommandCall.DEFAULT_SELECTOR, command)
     }
 }

@@ -138,7 +138,7 @@ private val STATE_INLINE_FORBIDDEN = setOf("set", "del", "add", "sub")
  *
  * ## 脚本命令
  *
- * 脚本命令写在命令序列里。执行前会在裸写的 `expect`、`check`、`goto`、`return`
+ * 脚本命令写在命令序列里。执行前会在裸写的 `expect`、`check`、`goto`、`return`、`try`
  * 之前加上 `st `，在裸写的 `set`、`get`、`del`、`add`、`sub`、`size` 之前加上
  * `state `，交给已注册的 Minecraft 命令。也可以直接写 `state set ...` 这样的
  * 完整形式。
@@ -156,13 +156,15 @@ private val STATE_INLINE_FORBIDDEN = setOf("set", "del", "add", "sub")
  *            | "sub" [ "global" ] 键名 值
  *            | "size" [ "global" ] 键名
  *            | "return" [ "all" ]
+ *            | "try" 命令
  * 引用     ::= [ 脚本名 ":" ] 对话名
  * ```
  *
  * 引用按第一个 ":" 切分，省略脚本名时使用执行命令时顶层 frame 的 scriptId。
- * check 求值表达式，结果为 JavaScript falsy 值时命令失败，同一条命令序列里
- * 后续的命令不再执行。它通常放在命令序列开头，作为后续命令的前提条件。变量
- * 与动作条件相同，来自玩家状态，并附加名为 global 的全局状态映射。
+ * check 求值表达式，结果为 JavaScript falsy 值时命令失败；命令序列中任一条命令
+ * 失败后，后续命令不再执行。try 执行一条命令并屏蔽它的错误与失败状态，固定返回
+ * 成功，用于允许单条命令失败而不截断后续命令，或在内联命令中静默读取可能缺失的状态键。
+ * check 的变量与动作条件相同，来自玩家状态，并附加名为 global 的全局状态映射。
  *
  * expect 整体替换顶层 frame 的 allowedContinuation，之后只能压入列表中的
  * 对话。goto 压入目标 frame，目标对话结束弹出后，原 frame 从下一条命令继续。
@@ -530,16 +532,37 @@ class DialogParser(
 
     private fun rejectFlowCommands(lineNumber: Int, commands: List<String>) {
         for (command in commands) {
-            val first = firstWord(command)
+            val unwrapped = unwrapTry(command)
+            val first = firstWord(unwrapped)
             if (first == "state") {
-                if (stateWord(command) in STATE_INLINE_FORBIDDEN) {
+                if (stateWord(unwrapped) in STATE_INLINE_FORBIDDEN) {
                     throw DialogParseException(lineNumber, "Flow command cannot be used in an inline command: $command")
                 }
                 continue
             }
-            if (flowWord(command) in FLOW_KEYWORDS) {
+            if (flowWord(unwrapped) in FLOW_KEYWORDS) {
                 throw DialogParseException(lineNumber, "Flow command cannot be used in an inline command: $command")
             }
+        }
+    }
+
+    private fun unwrapTry(command: String): String {
+        var current = command.trim()
+        while (true) {
+            val first = firstWord(current)
+            if (first == "try") {
+                current = current.substring(first.length).trimStart()
+                continue
+            }
+            if (first == "st") {
+                val afterSt = current.substring(first.length).trimStart()
+                val second = firstWord(afterSt)
+                if (second == "try") {
+                    current = afterSt.substring(second.length).trimStart()
+                    continue
+                }
+            }
+            return current
         }
     }
 

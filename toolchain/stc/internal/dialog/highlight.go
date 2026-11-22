@@ -113,6 +113,18 @@ func highlightCommands(raw string, commands []Command) []Token {
 
 func highlightCommand(raw string, command Command) []Token {
 	firstWord := spanText(raw, command.FirstWord)
+	if firstWord == "try" {
+		tokens := []Token{{Span: command.FirstWord, Type: TokenKeyword}}
+		words := wordSpans(raw, command.Span)
+		if len(words) >= 2 {
+			inner := Command{
+				Span:      Span{Start: words[1].Start, End: command.Span.End},
+				FirstWord: words[1],
+			}
+			return append(tokens, highlightCommand(raw, inner)...)
+		}
+		return tokens
+	}
 	if firstWord == "state" {
 		return highlightStateCommand(raw, command)
 	}
@@ -120,6 +132,20 @@ func highlightCommand(raw string, command Command) []Token {
 		words := wordSpans(raw, command.Span)
 		if len(words) >= 2 {
 			subcommand := spanText(raw, words[1])
+			if subcommand == "try" {
+				tokens := []Token{
+					{Span: command.FirstWord, Type: TokenKeyword},
+					{Span: words[1], Type: TokenKeyword},
+				}
+				if len(words) >= 3 {
+					inner := Command{
+						Span:      Span{Start: words[2].Start, End: command.Span.End},
+						FirstWord: words[2],
+					}
+					return append(tokens, highlightCommand(raw, inner)...)
+				}
+				return tokens
+			}
 			if _, ok := stCommands[subcommand]; ok {
 				tokens := []Token{
 					{Span: command.FirstWord, Type: TokenKeyword},

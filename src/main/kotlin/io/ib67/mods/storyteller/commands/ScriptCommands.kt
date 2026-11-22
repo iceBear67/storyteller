@@ -4,6 +4,7 @@ import com.mojang.brigadier.Command
 import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.context.CommandContext
+import com.mojang.brigadier.exceptions.CommandSyntaxException
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import com.mojang.brigadier.suggestion.Suggestions
 import com.mojang.brigadier.suggestion.SuggestionsBuilder
@@ -16,6 +17,7 @@ import io.ib67.mods.storyteller.dialog.DialogRef
 import io.ib67.mods.storyteller.dialog.DialogScriptRegistry
 import io.ib67.mods.storyteller.dialog.runner.ConditionEvaluationException
 import io.ib67.mods.storyteller.dialog.runner.ConditionEvaluator
+import io.ib67.mods.storyteller.dialog.runner.executeCommand
 import io.ib67.mods.storyteller.dialog.session.DialogDirector
 import io.ib67.mods.storyteller.state.StateManager
 import io.ib67.mods.storyteller.state.StateView
@@ -26,6 +28,8 @@ import io.ib67.kiwi.event.api.EventBus
 import io.ib67.mods.storyteller.event.listenFabric
 import net.minecraft.ChatFormatting
 import java.util.concurrent.CompletableFuture
+import net.minecraft.commands.CommandResultCallback
+import net.minecraft.commands.CommandSource
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
 import net.minecraft.network.chat.Component
@@ -102,6 +106,14 @@ class ScriptCommands(
                             reset(context)
                             Command.SINGLE_SUCCESS
                         },
+                )
+                .then(
+                    Commands.literal("try")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(
+                            Commands.argument("command", StringArgumentType.greedyString())
+                                .executes { context -> tryCommand(dispatcher, context) },
+                        ),
                 ),
         )
         dispatcher.register(
@@ -416,11 +428,31 @@ class ScriptCommands(
                     online.sendSystemMessage(message)
                 }
             }
-            throw CheckFailedException("Check expression failed: $expression")
+            throw SimpleCommandExceptionType(Component.literal("Check expression failed: $expression")).create()
         }
         if (!passed) {
-            throw CheckFailedException("Check failed: $expression")
+            throw SimpleCommandExceptionType(Component.literal("Check failed: $expression")).create()
         }
+    }
+
+    private fun tryCommand(
+        dispatcher: CommandDispatcher<CommandSourceStack>,
+        context: CommandContext<CommandSourceStack>,
+    ): Int {
+        val raw = StringArgumentType.getString(context, "command").trim()
+        if (raw.isEmpty()) {
+            return Command.SINGLE_SUCCESS
+        }
+        val source = context.source
+        val innerSource = source
+            .withSource(FailureSuppressingCommandSource(source))
+            .withCallback(CommandResultCallback.EMPTY)
+        try {
+            executeCommand(dispatcher, innerSource, raw)
+        } catch (_: CommandSyntaxException) {
+        } catch (_: RuntimeException) {
+        }
+        return Command.SINGLE_SUCCESS
     }
 
     private fun stateReadView(
@@ -551,7 +583,23 @@ class ScriptCommands(
     }
 }
 
-internal class CheckFailedException(message: String) : RuntimeException(message)
+/**
+ * Command source wrapper for `/st try` that drops failure feedback while forwarding success output.
+ */
+private class FailureSuppressingCommandSource(
+    private val delegate: CommandSourceStack,
+) : CommandSource {
+
+    override fun sendSystemMessage(message: Component) {
+        delegate.sendSuccess({ message }, false)
+    }
+
+    override fun acceptsSuccess(): Boolean = !delegate.isSilent
+
+    override fun acceptsFailure(): Boolean = false
+
+    override fun shouldInformAdmins(): Boolean = false
+}
 
 internal fun parseDialogRef(text: String, defaultScriptId: String?): DialogRef {
     val trimmed = text.trim()

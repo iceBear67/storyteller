@@ -1,10 +1,10 @@
 package io.ib67.mods.storyteller.dialog.runner
 
+import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.StringReader
 import com.mojang.brigadier.context.ContextChain
 import com.mojang.brigadier.exceptions.CommandSyntaxException
 import io.ib67.mods.storyteller.LOGGER
-import io.ib67.mods.storyteller.commands.CheckFailedException
 import io.ib67.mods.storyteller.dialog.DialogParser
 import net.minecraft.commands.CommandResultCallback
 import net.minecraft.commands.CommandSource
@@ -14,8 +14,11 @@ import net.minecraft.commands.arguments.EntityArgument
 import net.minecraft.commands.arguments.selector.EntitySelector
 import net.minecraft.commands.execution.ExecutionContext
 import net.minecraft.network.chat.Component
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.server.permissions.LevelBasedPermissionSet
+import net.minecraft.util.profiling.Profiler
+import net.minecraft.world.level.gamerules.GameRules
 
 class CommandExecutor {
 
@@ -30,11 +33,11 @@ class CommandExecutor {
             EntityArgument.entities().parse(StringReader(selector))
         } catch (exception: CommandSyntaxException) {
             handle(exception, player)
-            return true
+            return false
         } catch (exception: RuntimeException) {
             LOGGER.error("Command selector failed for {}: {}", player.gameProfile.name, selector, exception)
             player.sendSystemMessage(Component.literal(exception.message ?: "Command selector failed"))
-            return true
+            return false
         }
         return run(player, parsed, commands)
     }
@@ -43,30 +46,37 @@ class CommandExecutor {
         run(player, selector, listOf(command))
 
     fun run(player: ServerPlayer, selector: EntitySelector, commands: List<String>): Boolean {
+        if (commands.isEmpty()) {
+            return true
+        }
         val source = scriptSource(player)
         val entities = try {
             selector.findEntities(source)
         } catch (exception: CommandSyntaxException) {
             handle(exception, player)
-            return true
+            return false
         } catch (exception: RuntimeException) {
             LOGGER.error("Command selector failed for {}: {}", player.gameProfile.name, selector, exception)
             player.sendSystemMessage(Component.literal(exception.message ?: "Command selector failed"))
-            return true
+            return false
+        }
+        if (entities.isEmpty()) {
+            return false
         }
         for (entity in entities) {
             val entitySource = source.withEntity(entity)
             for (command in commands) {
-                try {
-                    execute(entitySource, command)
+                val succeeded = try {
+                    executeCommand(entitySource.server.commands.dispatcher, entitySource, command)
                 } catch (exception: CommandSyntaxException) {
                     handle(exception, player)
-                } catch (exception: CheckFailedException) {
-                    player.sendSystemMessage(Component.literal(exception.message ?: "Check failed"))
                     return false
                 } catch (exception: RuntimeException) {
                     LOGGER.error("Command execution failed for {}: {}", player.gameProfile.name, command, exception)
                     player.sendSystemMessage(Component.literal(exception.message ?: "Command execution failed"))
+                    return false
+                }
+                if (!succeeded) {
                     return false
                 }
             }
@@ -94,7 +104,7 @@ class CommandExecutor {
         val source = scriptSource(player).withSource(capturingSource)
         for (command in commands) {
             try {
-                execute(source, command)
+                executeCommand(source.server.commands.dispatcher, source, command)
             } catch (exception: CommandSyntaxException) {
                 capturingSource.sendSystemMessage(Component.literal(exception.message ?: "Invalid command"))
             } catch (exception: RuntimeException) {
@@ -112,37 +122,62 @@ class CommandExecutor {
     private fun handle(exception: CommandSyntaxException, player: ServerPlayer) {
         player.sendSystemMessage(Component.literal(exception.message ?: "Invalid command"))
     }
+}
 
-    private fun execute(source: CommandSourceStack, command: String) {
-        val dispatcher = source.server.commands.dispatcher
-        val prefixTrimmed = Commands.trimOptionalPrefix(command)
-        val trimmed = prefixTrimmed.trimStart()
-        val firstWord = trimmed.takeWhile { !it.isWhitespace() }
-        val normalized = when (firstWord) {
-            in ST_COMMAND_NAMES -> "st $trimmed"
-            in STATE_COMMAND_NAMES -> "state $trimmed"
-            else -> prefixTrimmed
-        }
-        val parseResults = dispatcher.parse(normalized, source)
-        Commands.validateParseResults(parseResults)
-        val commandChain = ContextChain.tryFlatten(parseResults.context.build(normalized))
-            .orElseThrow {
-                CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand()
-                    .createWithContext(parseResults.reader)
-            }
-        Commands.executeCommandInContext(source) { executionContext ->
-            ExecutionContext.queueInitialCommandExecution(
-                executionContext,
-                normalized,
-                commandChain,
-                source,
-                CommandResultCallback.EMPTY,
-            )
-        }
+internal fun normalizeCommand(command: String): String {
+    val prefixTrimmed = Commands.trimOptionalPrefix(command)
+    val trimmed = prefixTrimmed.trimStart()
+    val firstWord = trimmed.takeWhile { !it.isWhitespace() }
+    return when (firstWord) {
+        in ST_COMMAND_NAMES -> "st $trimmed"
+        in STATE_COMMAND_NAMES -> "state $trimmed"
+        else -> prefixTrimmed
     }
 }
 
-private val ST_COMMAND_NAMES = setOf("expect", "check", "goto", "return")
+internal fun executeCommand(
+    dispatcher: CommandDispatcher<CommandSourceStack>,
+    source: CommandSourceStack,
+    command: String,
+): Boolean {
+    val normalized = normalizeCommand(command)
+    val parseResults = dispatcher.parse(normalized, source)
+    Commands.validateParseResults(parseResults)
+    val commandChain = ContextChain.tryFlatten(parseResults.context.build(normalized))
+        .orElseThrow {
+            CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand()
+                .createWithContext(parseResults.reader)
+        }
+    var successCount = 0
+    val trackedSource = source.withCallback(
+        CommandResultCallback.chain(source.callback()) { success, _ ->
+            if (success) {
+                successCount++
+            }
+        },
+    )
+    val level: ServerLevel? = trackedSource.level
+    val gameRules = level?.gameRules
+    val chainLimit = if (gameRules != null) {
+        maxOf(1, gameRules.get(GameRules.MAX_COMMAND_SEQUENCE_LENGTH))
+    } else {
+        65536
+    }
+    val forkLimit = gameRules?.get(GameRules.MAX_COMMAND_FORKS) ?: 65536
+    ExecutionContext<CommandSourceStack>(chainLimit, forkLimit, Profiler.get()).use { executionContext ->
+        ExecutionContext.queueInitialCommandExecution(
+            executionContext,
+            normalized,
+            commandChain,
+            trackedSource,
+            CommandResultCallback.EMPTY,
+        )
+        executionContext.runCommandQueue()
+    }
+    return successCount > 0
+}
+
+private val ST_COMMAND_NAMES = setOf("expect", "check", "goto", "return", "try")
 
 private val STATE_COMMAND_NAMES = setOf("set", "get", "del", "add", "sub", "size")
 

@@ -136,11 +136,11 @@ Minecraft、Fabric 与 GeckoLib 版本集中在 `gradle.properties`：`minecraft
 
 ## 触发实体与调试
 
-三个无外观实体由 `/summon` 与 NBT 生成。命令通过 `CommandExecutor.run(player, "@s", command)` 以触发玩家为执行者运行，权限为管理员级别；裸写的 `goto`、`expect`、`check`、`return` 自动补 `st` 前缀，裸写的状态命令自动补 `state` 前缀。
+三个无外观实体由 `/summon` 与 NBT 生成。命令通过 `CommandExecutor.run(player, "@s", command)` 以触发玩家为执行者运行，权限为管理员级别；裸写的 `goto`、`expect`、`check`、`return`、`try` 自动补 `st` 前缀，裸写的状态命令自动补 `state` 前缀。
 
 - `collision_trigger`：`x1`、`y1`、`z1`、`x2`、`y2`、`z2` 是相对实体位置的两个角点偏移，`enter` 与 `leave` 在进入、离开区域时运行。区域内的玩家集合只保存在内存。
 - `interact_trigger`：`runAttack` 与 `runInteract` 在攻击、交互时运行，并阻止原版处理。
-- `block_trigger`：`runPlace` 与 `runBreak` 在实体所在方块的放置、破坏时运行。
+- `block_trigger`：`runPlace` 与 `runBreak` 在实体所在方块的放置、破坏时运行，`cancel`（默认 `never`，支持 `always`、`onFailure`、`onSuccess`）控制是否取消放置与破坏；放置事件由 `BlockItemPlaceMixin` 发布。
 
 `TriggerEvents` 与 `CharacterEvents` 在构造函数中注册回调。`/st debug` 切换全局调试状态，需要游戏管理员权限；`DebugToggled` 通知 `TriggerEvents` 与 `DebugStateBroadcaster`。`DebugStatePayload` 把状态同步到客户端 `DebugState`，`TriggerDebugRenderer` 绘制线框。调试模式下，尚未加载的触发实体在构造时读取当前状态，已加载的实体由 `TriggerEvents` 更新；调试棒可以查看触发实体属性。`WorldAnnouncementBroadcaster` 仅在 `announceWorld` 开启时创建，调试模式下每 20 游戏刻组播一次世界名称与路径。
 

@@ -5,7 +5,7 @@ Storyteller 提供三种无外观的触发实体，均通过 `/summon` 配合 NB
 ## 共同行为
 
 - **执行环境**：通过 `CommandExecutor.run(player, "@s", command)` 以触发玩家为执行者、管理员权限（等级 2）执行命令序列。
-- **裸名补前缀**：自动为 `expect`/`check`/`goto`/`return` 补 `st `，为 `set`/`get`/`del`/`add`/`sub`/`size` 补 `state `。
+- **裸名补前缀**：自动为 `expect`/`check`/`goto`/`return`/`try` 补 `st `，为 `set`/`get`/`del`/`add`/`sub`/`size` 补 `state `。
 - **不支持 `wait`**：触发实体不经过对话脚本 `WaitActionPass`，写 `wait` 会报未知命令；`return` 也不会截断同一命令字符串中的后续命令。
 - **缺省 NBT**：所有字段均可省略（坐标默认 `0.0`，空命令字符串不执行）。
 - **物理与免疫**：无重力、免疫流体/活塞/传送门/火焰及一切伤害，只能通过 `/kill` 移除；旁观模式玩家不会触发任何事件。
@@ -43,11 +43,17 @@ Storyteller 提供三种无外观的触发实体，均通过 `/summon` 配合 NB
 | --- | --- | --- | --- |
 | `runPlace` | `string` | `""` | 在实体所在方块位置放置方块时执行的命令序列 |
 | `runBreak` | `string` | `""` | 破坏实体所在方块时执行的命令序列 |
+| `cancel` | `string` | `"never"` | 取消策略，可选 `"never"`、`"always"`、`"onFailure"`、`"onSuccess"` |
 
 - **监听位置**：`blockPosition()` 所在的单个方块坐标。
-- **触发时机与边界**：
-  - `runBreak` 在方块被移除之后触发；
-  - `runPlace` 仅在玩家手持方块物品、目标位置方块类型发生变化、新方块与手持物品匹配且**玩家未潜行**时，于服务器任务队列中触发。
+- **取消策略（`cancel`）**：缺省或空字符串视为 `"never"`，传入其他未定义字符串会在读取 NBT 时报错（[BlockCancelStrategy.kt](https://github.com/iceBear67/storyteller/blob/master/src/main/kotlin/io/ib67/mods/storyteller/entity/BlockCancelStrategy.kt)）。
+  - `never`：永不取消，在方块破坏或放置完成后执行对应命令。
+  - `always`：在方块破坏或放置之前执行对应命令（若非空），随后始终取消该次破坏或放置（对应命令为空时同样取消）。
+  - `onFailure`：对应命令非空时在破坏或放置之前执行，当命令调用未成功（例如被 `check` 截断、原版命令执行失败或语法错误）时取消该次破坏或放置；对应命令为空时不取消。
+  - `onSuccess`：对应命令非空时在破坏或放置之前执行，当命令调用成功时取消该次破坏或放置；对应命令为空时不取消。
+- **触发时机与同步**：
+  - 破坏通过 `PlayerBlockBreakEvents.BEFORE`（`cancel` 非 `never`）与 `PlayerBlockBreakEvents.AFTER`（`cancel` 为 `never`）触发；取消破坏时不移除方块、不掉落物品也不消耗工具耐久。
+  - 放置通过 [BlockItemPlaceMixin.kt](https://github.com/iceBear67/storyteller/blob/master/src/main/kotlin/io/ib67/mods/storyteller/mixin/BlockItemPlaceMixin.kt) 在 `BlockItem.place` 校验可放置性之后触发（潜行放置同样生效）；取消放置时不写入方块、不消耗手持物品，并向客户端重新同步目标方块与物品栏。
 - **调试线框颜色**：蓝色。
 
 ## 调试棒交互

@@ -712,4 +712,33 @@ class DialogParserTest {
         assertThrows(DialogParseException::class.java) { parser.parse("[wait x]") }
         assertThrows(DialogParseException::class.java) { parser.parse("[wait 20 extra]") }
     }
+
+    @Test
+    fun `try wrapping read commands is allowed in an inline command`() {
+        val bare = parseDialogue($$"hello $try get key$")
+        assertEquals(
+            listOf(
+                TextSegment.Literal("hello "),
+                TextSegment.InlineCommand(listOf("try get key")),
+            ),
+            bare.text,
+        )
+        val prefixed = parseDialogue($$"hello $st try state get key$")
+        assertEquals(
+            listOf(
+                TextSegment.Literal("hello "),
+                TextSegment.InlineCommand(listOf("st try state get key")),
+            ),
+            prefixed.text,
+        )
+    }
+
+    @Test
+    fun `try wrapping flow or write commands in an inline command is rejected`() {
+        for (command in listOf("try goto next", "st try return", "try state set key 1", "try try check flag")) {
+            assertThrows(DialogParseException::class.java) {
+                parser.parse("Alice: hello \$$command\$")
+            }
+        }
+    }
 }

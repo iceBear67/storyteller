@@ -50,6 +50,24 @@
 }
 ```
 
+还可以设置 `cancel` 字段，按策略阻止玩家破坏或放置该格方块：
+
+- `never`（默认）：不阻止，在破坏或放置完成后触发命令；
+- `always`：始终阻止破坏或放置（若配置了命令，会先执行命令再阻止）；
+- `onFailure`：当对应命令调用未成功（例如被 `check` 拦截、扣除物品失败或原版命令未通过）时阻止；
+- `onSuccess`：当对应命令调用成功时阻止。
+
+例如要求玩家推进到指定任务阶段才能挖掉机关方块，未达条件时自动还原方块：
+
+```mcfunction
+/summon storyteller:block_trigger ~ ~ ~ {
+  runBreak: "check quest_lighthouse == 1; set quest_lighthouse 2; goto reef:found_ember",
+  cancel: "onFailure"
+}
+```
+
+如果命令序列中某条原版命令允许失败而不应中断后续命令或触发 `onFailure` 取消，可以用 `try` 包裹该条命令（如 `try clear @s minecraft:apple 1; say done`）。
+
 ::: tip 查看已放置的触发器
 执行 `/st debug` 后，触发器会显示彩色线框（区域为**红**、交互为**绿**、方块为**蓝**）。手持原版调试棒点击触发器，可在聊天栏直接打印其全部 NBT 属性且不触发命令。
 :::

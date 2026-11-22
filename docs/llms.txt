@@ -83,7 +83,7 @@
 - **正文片段**：
   - 字面文本、`\#`、`\$`
   - 颜色代码：`&0`-`&9`、`&a`-`&f`、`&k`-`&o`（混淆/粗体/删除线/下划线/斜体）、`&r`（重置），不区分大小写，仅作用于当前行。
-  - 内联命令：`$命令序列$`（不可为空）。渲染时执行一次并按序拼接输出（报错时将错误信息拼进正文，如 `Unknown state key`）。**禁止**流程与写状态命令：`expect`、`check`、`goto`、`return`、`wait`、`set`、`del`、`add`、`sub`（含 `state set/del/add/sub`），违反报 `Flow command cannot be used in an inline command`；允许 `get`、`size`。
+  - 内联命令：`$命令序列$`（不可为空）。渲染时执行一次并按序拼接输出（报错时将错误信息拼进正文，如 `Unknown state key`）。**禁止**流程与写状态命令：`expect`、`check`、`goto`、`return`、`wait`、`set`、`del`、`add`、`sub`（含 `state set/del/add/sub` 及被 `try` 包裹的上述命令），违反报 `Flow command cannot be used in an inline command`；允许 `get`、`size`、`try get`/`try size`。
 - **人物显示与配色**：
   - 有说话人：`人物: 正文`（正文白色；人物按同一次服务器运行首次出现顺序循环分配 7 种内置颜色，第 8 个复用第 1 个，停服重置；若存在同名 NPC 则替换为 NPC 定义中带样式的 `name`）。
   - 无说话人（旁白）：整体灰色。
@@ -91,7 +91,7 @@
 ### 3.7 命令序列、裸名、`repeatable` 与 `wait`
 - 语法：`["repeatable" ";"] 命令 { ";" 命令 }`。去两端空白，禁空命令；字面分号写成 `\;`（在 JSON 字符串里写成 `\\;`）。
 - **裸名自动补前缀**（脚本、触发实体、自定义物品交互均适用）：
-  - `expect`、`check`、`goto`、`return` -> 自动加 `st `
+  - `expect`、`check`、`goto`、`return`、`try` -> 自动加 `st `
   - `set`、`get`、`del`、`add`、`sub`、`size` -> 自动加 `state `
   - 需调用原版同名命令（如原版 `return`）时放在 `execute ... run` 后。
 - **选择器**：默认 `@s`，`@` 开头无空白。匹配多个实体时对每个实体执行整条序列；脚本命令遇到非玩家实体会报错，原版命令照常以该实体执行。
@@ -128,7 +128,7 @@
 - 动作完成时 `nextActionTick = currentTick + intervalTicks`。`intervalTicks` 在压入 frame 时取全局 `dialogIntervalTicks`（默认 1，可由 `set frame intervalTicks` 修改；因每刻最多推 1 动作，0 与 1 实际速度相同）。
 - **对白动作**：开始时求值 1 次条件（假则跳过）-> 搜索玩家包围盒外扩 32 格内纯文本名匹配的最近 `storyteller:character`，令其转向玩家、挥主手并播放 `voice` -> 渲染并发送给观众 -> 等待显示时长。
   - 显示时长：`min(200, 20 + 人物名称长度含": " + 字面正文长度)` 游戏刻（颜色代码、内联命令源码与输出均不计入；旁白只算正文）。
-- **命令动作**：开始时求值 1 次条件 -> 每游戏刻执行 1 条命令；`check` 失败或运行时异常终止本动作剩余命令并按完成进入下一动作；语法错误仅提示玩家并继续下一条。
+- **命令动作**：开始时求值 1 次条件 -> 每游戏刻执行 1 条命令；任一条命令未成功（`check` 失败、原版命令失败、语法错误、选择器失败/空匹配或运行时异常）立即终止本动作剩余命令并按完成进入下一动作；需忽略单条命令错误时用 `try <命令>`。
 - **`wait` 动作**：开始时求值 1 次条件 -> 等待指定刻或永久等待。
 
 ### 4.3 点击 Token 生命周期
@@ -154,7 +154,7 @@
 ## 5. 命令与权限
 
 ### 5.1 聊天栏权限
-- **管理员（等级 2）**：`/st expect`、`/st goto`、`/st check`、`/st run`、`/st give`、`/st debug`、`/state set`、`/state del`、`/state add`、`/state sub`。
+- **管理员（等级 2）**：`/st expect`、`/st goto`、`/st check`、`/st try`、`/st run`、`/st give`、`/st debug`、`/state set`、`/state del`、`/state add`、`/state sub`。
 - **所有玩家**：`/st return`、`/st reset`、`/st run_action`、`/state get`、`/state size`。
 - 在脚本、触发实体、自定义物品中执行时统一拥有管理员权限。
 
@@ -162,10 +162,11 @@
 | 命令 | 语法 | 说明 |
 | --- | --- | --- |
 | `expect` | `expect [引用...]` | 替换当前 frame 允许列表，空参数取消限制；要求目标存在且有进行中对话 |
-| `check` | `check <表达式>` | 按 JS 真值求值（`Boolean(expr)`），假值或异常时命令失败并终止当前序列 |
+| `check` | `check <表达式>` | 按 JS 真值求值（`Boolean(expr)`），假值或异常以标准命令失败结束并终止当前序列 |
 | `goto` | `goto <引用>` | 压入目标对话；无进行中对话时需写全 `脚本:对话` |
 | `return` | `return [all]` | 弹出当前 frame；`all` 清空全部 frame 与点击允许集合 |
 | `reset` | `/st reset` | 清空执行者 frame 列表、挂起标记与允许集合，并写入当前脚本校验和（不清除普通状态键） |
+| `try` | `try <命令>` | 同步执行任意命令（支持裸名补前缀），屏蔽语法错误、运行失败、异常与失败输出，固定返回成功（保留成功输出） |
 | `run_action` | `/st run_action <token>` | 客户端点击对白内部入口 |
 | `run` | `/st run <ns>:<fn> [<NBT>]` | 运行脚本函数，详见第 8 节 |
 | `give` | `/st give <玩家选择器> <物品ID> [数量]` | 发放自定义物品，详见第 11 节 |
@@ -266,7 +267,7 @@
 | --- | --- | --- |
 | `storyteller:collision_trigger` | `x1,y1,z1,x2,y2,z2`（小数，相对偏移，顺序任意）；`enter`、`leave`（字符串） | 每刻检测玩家 AABB 与区域包围盒相交（全省略为单点）。区域内玩家集合**仅存内存**：刚生成、区块重载、重启、断线重连、从旁观切回非旁观且仍在区域内会再次触发 `enter`；断线或切入旁观不触发 `leave`。 |
 | `storyteller:interact_trigger` | `runInteract`、`runAttack`（字符串） | 固定 1×1 碰撞盒，始终可命中，阻止原版处理；距离上限 `entity_interaction_range + 3`（默认 6 格，创造 8 格）。 |
-| `storyteller:block_trigger` | `runPlace`、`runBreak`（字符串） | 监听 `blockPosition()` 所在方块。破坏在移除后触发 `runBreak`；放置仅在手持方块物品、方块类型变化、新方块匹配物品且**未潜行**时于服务器任务队列触发 `runPlace`。 |
+| `storyteller:block_trigger` | `runPlace`、`runBreak`（字符串）；`cancel`（`"never"`/`"always"`/`"onFailure"`/`"onSuccess"`，默认 `"never"`） | 监听 `blockPosition()` 所在方块。`cancel` 为 `"never"` 时在破坏/放置完成后触发；非 `"never"` 时在破坏/放置前触发并按策略取消（`always` 始终取消；`onFailure`/`onSuccess` 仅在对应命令非空且调用失败/成功时取消）。放置由 `BlockItem.place` 钩子触发（含潜行），取消时同步方块与物品栏。 |
 
 - **调试棒交互**：右键/攻击触发实体在聊天栏打印 NBT 属性且不触发命令。`interact_trigger` 与 `block_trigger` 所在方块在调试关闭时也可用调试棒查看（潜行对方块用调试棒则执行原版切换状态）；`collision_trigger` 与 `block_trigger` 实体本体需开启 `/st debug` 才能被选中。
 

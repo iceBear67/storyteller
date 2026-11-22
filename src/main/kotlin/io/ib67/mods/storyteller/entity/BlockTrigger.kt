@@ -18,9 +18,9 @@ class BlockTrigger(
     level: Level,
     initialDebug: Boolean,
 ) : Entity(type, level) {
-
     internal var placeCommand: String = ""
     internal var breakCommand: String = ""
+    internal var cancelStrategy: BlockCancelStrategy = BlockCancelStrategy.NEVER
 
     var isDebugMode: Boolean
         get() = entityData.get(DATA_DEBUG)
@@ -53,11 +53,13 @@ class BlockTrigger(
     override fun readAdditionalSaveData(input: ValueInput) {
         placeCommand = input.getStringOr("runPlace", "")
         breakCommand = input.getStringOr("runBreak", "")
+        cancelStrategy = BlockCancelStrategy.parse(input.getStringOr("cancel", ""))
     }
 
     override fun addAdditionalSaveData(output: ValueOutput) {
         output.putString("runPlace", placeCommand)
         output.putString("runBreak", breakCommand)
+        output.putString("cancel", cancelStrategy.serializedName)
     }
 
     override fun hurtServer(level: ServerLevel, source: DamageSource, amount: Float): Boolean = false
