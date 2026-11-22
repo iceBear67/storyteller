@@ -63,11 +63,24 @@ Minecraft、Fabric 与 GeckoLib 版本集中在 `gradle.properties`：`minecraft
 
 ## 文档
 
-- `docs/reference/`：面向数据包作者的语法、条件、命令、状态、脚本函数、实体、物品、NPC 行为与工具链说明；`docs/tutorial/` 是教程。
+- `DOCS_INDEX.md`：文档章节与源码文件的精简映射索引。
+- `docs/tutorial/`：入门教程（Getting Started）；`docs/advanced/`：进阶专题教程（Advanced）；`docs/toolchain/`：工具链文档（工作区结构、`stc` 与配置、VS Code 扩展、工程最佳实践）；`docs/reference/`：完整技术参考（Reference）；`docs/llms.txt`：面向 LLM 的浓缩知识库。
+- `docs/.vitepress/syntaxes/`：VitePress（Shiki）自定义语法高亮定义（`mcfunction` 与 `storyteller-dialog`）。
 - `agent-docs/data-pack-reload.md`：数据包重载、玩家加入、跨服务器重启与 `/st reset` 的行为说明。
 - `toolchain/AGENTS.md`：`stc` 与 VS Code 扩展的工作区配置、命令、数据包处理管道与测试工作区。
 
-修改对应子系统时同步更新相关文档。对话脚本的完整文法写在 `DialogParser` 的 KDoc 中，修改解析行为时同步更新该说明与 `DialogParserTest`。
+### 人类文档的读者背景假设与编写约定
+
+编写或修改 `docs/` 下的文档时，按三个层级区分读者假设：
+
+- **共同前提**：读者非常熟悉 Minecraft 本体，理解数据包与资源包的概念，并对原版命令（目标选择器、NBT、`/execute` 等）有一定了解，无需科普 Minecraft 基础知识。
+- **教程（`docs/tutorial/`）**：假设读者**不具备计算机专业或编程背景**。正文避免生硬的计算机术语，从具体场景切入自然引出功能，强调创作流程与实用习惯；必要的底层机制与技术细节使用 VitePress 可折叠块（`::: details`）收纳。章节标题不加数字编号；`stc` 由 VS Code 扩展在缺失时自动管理，不要求用户手动安装或配置 `PATH`；调试与 FAQ 置于实战案例之后。
+- **进阶教程（`docs/advanced/`）**：针对单个复杂主题（如 MC Goal 调度系统与自定义 JS Goal）的深度教学。**允许使用计算机专业术语**，可以假设读者具备基本编程与软件工程常识。
+- **参考（`docs/reference/`）**：事无巨细，精确记录全部语法、字段、默认值、权限与边界行为；可在正文具体机制处附带指向仓库 `master` 分支源码文件（不精确到行号）的 GitHub 链接，文档开头不要带「相关源码」引用块。
+
+### 修改后同步文档
+
+**每次完成代码、配置或工具链修改后，必须对照 `DOCS_INDEX.md` 检查所有关联的文档条目**，按对应层级的编写约定同步调整受影响的文档（包括 `docs/llms.txt` 与语法高亮定义），若增删了文档章节或源码文件则一并更新 `DOCS_INDEX.md`，并在修改 `docs/` 后运行 `npm run docs:build` 验证。对话脚本的完整文法写在 `DialogParser` 的 KDoc 中，修改解析行为时同步更新该说明与 `DialogParserTest`。
 
 ## 全局配置
 

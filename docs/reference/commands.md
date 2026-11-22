@@ -1,208 +1,86 @@
-# 脚本命令
+# 命令与权限
 
-脚本命令、状态命令、`/st reset`、`/st debug`、`/st run_action`、`/st run` 与 `/st give` 的完整参数与语义。教程见[对话脚本](../tutorial/scripting.md)。
+## 权限矩阵
 
-`expect`、`check`、`goto`、`return` 注册在 `/st` 命令树下，`set`、`get`、`del`、`add`、`sub`、`size` 注册在 `/state` 命令树下。写在对话脚本或触发实体里时可以裸写命令名。
+在对话脚本、触发实体与自定义物品交互组件中运行时，所有命令统一拥有**管理员权限（等级 2）**。在游戏聊天栏直接执行时的权限要求如下：
 
-## 执行环境
-
-**在对话脚本与触发实体里执行**（命令动作、点击命令、内联命令、触发命令）：命令以管理员权限执行。命令动作与点击命令按各自的选择器查找实体，没有写选择器时默认 `@s`；每个匹配到的实体以自己为执行来源运行整条命令序列，`@s` 指向该实体。触发命令与内联命令以触发事件的玩家执行。裸写的 `expect`、`check`、`goto`、`return` 自动加上 `st ` 前缀，裸写的 `set`、`get`、`del`、`add`、`sub`、`size` 自动加上 `state ` 前缀。
-
-内联命令不能使用控制流程的命令与写入状态的命令：`expect`、`check`、`goto`、`return`、`wait`、`set`、`del`、`add`、`sub`；带 `state` 前缀时，`state set`、`state del`、`state add`、`state sub` 同样不能用，违反时整份对话脚本加载失败，错误为 `Flow command cannot be used in an inline command`。`get` 与 `size` 可以使用，输出会拼进对白文本。
-
-**在聊天栏直接执行**：权限各不相同：
-
-| 命令 | 聊天栏权限 |
+| 权限等级 | 命令 |
 | --- | --- |
-| `/st expect` | 管理员 |
-| `/st goto` | 管理员 |
-| `/st check` | 管理员 |
-| `/st return` | 所有玩家 |
-| `/st reset` | 所有玩家 |
-| `/st run_action` | 所有玩家 |
-| `/st run` | 管理员 |
-| `/st give` | 管理员 |
-| `/st debug` | 管理员 |
-| `/state set` | 管理员 |
-| `/state del` | 管理员 |
-| `/state add` | 管理员 |
-| `/state sub` | 管理员 |
-| `/state get` | 所有玩家 |
-| `/state size` | 所有玩家 |
+| 管理员（等级 2） | `/st expect`、`/st goto`、`/st check`、`/st run`、`/st give`、`/st debug`（全部子命令）、`/state set`、`/state del`、`/state add`、`/state sub` |
+| 所有玩家（等级 0） | `/st return`、`/st reset`、`/st run_action`、`/state get`、`/state size` |
 
-对话引用的格式是 `[脚本名:]对话名`。省略脚本名时使用当前对话所在的脚本；玩家没有任何进行中的对话时必须写全 `脚本名:对话名`。
+## `/st` 流程与工具命令
 
-## expect
-
-```text
-expect [引用 ...]
-```
-
-替换当前对话的允许列表，设置后只能进入列表中的对话。引用列表为空时取消限制。每个引用都要求目标脚本与对话存在。没有进行中的对话时命令失败。
-
-## check
-
-```text
-check 表达式
-```
-
-求值表达式，结果为 JavaScript 假值时命令失败，同一条命令序列里后续命令不再执行。表达式求值抛出异常时同样失败：异常写入日志，调试模式开启时把 `Check expression failed: <表达式> (<原因>)` 广播给全部在线玩家，后续命令不再执行。通常放在序列开头作为前提条件。表达式变量与[条件表达式](./conditions.md)相同。
-
-## 状态命令
-
-所有状态命令都支持 `global` 分支：带 `global` 时读写全局状态，不带时读写执行玩家的状态。读取玩家状态时，玩家没有的键会继续在全局状态里查找；玩家自己的同名键优先。写入与删除只作用于玩家状态。`set` 与 `get` 还支持 `frame` 分支，读写当前对话 frame 的字段。键名的补全来自对应的状态。`dialogStack`、`dialogScriptChecksum`、`dialogSuspended` 是保留键，访问报错。
-
-### set
-
-```text
-set [global | frame] 键名 值
-```
-
-写入当前玩家的状态；带 `global` 时写入全局状态，带 `frame` 时写入当前对话 frame 的字段。frame 目前支持 `intervalTicks`，值必须是不小于 0 的整数；没有进行中的对话时命令失败。
-
-值是键名之后的全部文本，可以包含空格。写在对话脚本或触发实体的命令序列里时，字面分号写成 `\;`；在聊天栏直接执行时把分号写进值里即可，写成 `\;` 会存下反斜杠与分号。首尾成对的引号（单引号或双引号）会被去掉，然后按字面量解析：
-
-| 写法 | 类型 |
-| --- | --- |
-| `true` / `false` | 布尔 |
-| `42`、`-7` | 整数（超出 `Int` 范围时按 `Long`） |
-| `3.14`、`1e3` | 小数 |
-| 其余 | 字符串 |
-
-整数或小数字面量非法或超出范围时命令失败。
-
-### get
-
-```text
-get [global | frame] 键名
-```
-
-读取值并把文本发给命令来源。放在内联命令里可以把值拼进对白文本。键不存在时命令失败；保留键同样报错。带 `global` 时读取全局状态；带 `frame` 时读取当前对话 frame 的字段，目前支持 `intervalTicks`，没有进行中的对话时命令失败。
-
-### del
-
-```text
-del [global] 键名
-```
-
-删除对应的键值对，键不存在时忽略。保留键报错。
-
-### add
-
-```text
-add [global] 键名 值
-```
-
-值的解析规则与 `set` 相同。按当前值的类型处理：
-
-| 当前值 | 行为 |
-| --- | --- |
-| 数字 | 加上参数对应的数值 |
-| 列表 | 把参数对应的值追加到末尾 |
-| 键名不存在 | 创建只包含该值的新列表 |
-| 其他类型 | 命令失败 |
-
-整数运算先按 `Long` 计算加减，只有超出 `Long` 范围时报错；当前值是 `Byte`、`Short` 或 `Int` 且参数是 `Int`、结果也在 `Int` 范围内时写回 `Int`，其余情况写回 `Long`。任一侧为小数时使用 `Double` 计算并写回 `Double`。当前值是数字而参数不是数字时命令失败。
-
-### sub
-
-```text
-sub [global] 键名 值
-```
-
-值的解析规则与 `set` 相同。按当前值的类型处理：
-
-| 当前值 | 行为 |
-| --- | --- |
-| 数字 | 减去参数对应的数值 |
-| 列表 | 删除第一个与参数相等的元素 |
-| 键名不存在 | 命令失败 |
-| 其他类型 | 命令失败 |
-
-数字运算的规则与 `add` 相同。列表中没有匹配元素时命令失败。
-
-### size
-
-```text
-size [global] 键名
-```
-
-把列表的大小发给命令来源，并作为命令结果返回。键名不存在或当前值不是列表时命令失败。
-
-## goto
-
-```text
-goto 引用
-```
-
-把目标对话压到当前对话前面。目标对话结束弹出后，原对话继续。`goto` 不是命令序列的最后一条命令时，原对话先执行本序列里 `goto` 之后的剩余命令，再进入下一条动作；`goto` 在序列末尾时直接进入下一条动作。当前对话设置了 `expect` 限制且目标不在列表里时命令失败。玩家没有进行中的对话时，带完整脚本名的 `goto` 可以直接开始一个对话。
-
-## return
-
-```text
-return [all]
-```
-
-不带 `all` 时弹出当前对话，没有进行中的对话时不做任何事；弹出后点击 token 的允许集合切换为下层 frame 的 token，弹出最后一层时保留结束对话的 token。带 `all` 时清空全部对话与点击 token 的允许集合，即使没有进行中的对话也会清空允许集合。
-
-在对话脚本的命令动作与点击命令里，写在 `return` 之后的命令在加载时被截断，不会执行；触发实体的命令字符串在运行时逐条执行，`return` 之后的命令仍会执行。
-
-## /st reset
-
-```text
-/st reset
-```
-
-让执行玩家回到没有对话的状态：清空对话 frame 列表、挂起标记与点击 token 的允许集合，把脚本校验和写成当前值。所有玩家可用，常用于重跑测试。
-
-## /st run_action
-
-```text
-/st run_action <token>
-```
-
-点击对白文本时由客户端自动执行的命令，用 token 查回命令序列并执行。token 对执行该对白动作的玩家与收到过对应文本的玩家有效，对话压入与弹出时允许集合随之替换。命令按点击命令自己的选择器执行，没有写选择器时默认 `@s`，即点击者。每个玩家对同一个 token 默认只能成功使用一次，`repeatable` 注册的 token 不受次数限制；点击时先写入已用记录再执行命令，命令执行失败也会消耗 token。每次把带该 token 的文本重新发送给接收者时，这些玩家的已用记录被清除，重新展示后可以再次点击。
-
-## /st run
-
-```text
-/st run <命名空间>:<函数名> [<参数>]
-```
-
-运行 `data/<命名空间>/scripts/` 下 ES 模块导出的 JavaScript 函数。函数名称由数据包命名空间与导出名组成，例如 `/st run quest:greet`，函数名支持补全。参数是 NBT 复合标签，省略时是空对象。命令需要管理员权限。函数名不存在时命令失败；脚本抛出异常时命令失败，完整异常写入日志。返回值作为命令结果：不返回值按 1 计算，`true` 为 1、`false` 为 0，能放进 `Int` 的数字取该值，返回其他类型时命令失败。脚本写法与运行时变量见[脚本函数](./script-functions.md)。
-
-## /st give
-
-```text
-/st give <目标> <物品> [数量]
-```
-
-把数据包定义里的物品发给目标玩家。`目标` 只接受玩家选择器，选择器没有匹配到玩家时命令失败；命令来源可以是控制台。数量默认 1，最小为 1，上限是物品最大堆叠数的 100 倍，超过上限时命令在发放任何物品前失败。物品按最大堆叠数拆分，放不下的部分掉落在玩家附近。物品 ID 是 `data/<命名空间>/item/` 下的定义 ID，支持补全。命令需要管理员权限。定义格式见[自定义物品](./items.md)。
-
-## /st debug
-
-```text
-/st debug [suspend | trace | dump [global | frame]]
-```
-
-需要管理员权限。不带子命令时切换全局调试开关。`suspend` 切换执行玩家的挂起标记；`trace` 按顺序打印执行玩家的全部对话 frame；`dump` 打印执行玩家的玩家状态，`dump global` 打印全局状态，`dump frame` 打印当前对话 frame 的字段，玩家没有进行中的对话时提示 `No active dialog frame`。状态条目按 `键=值` 输出。
-
-## 速查表
-
-| 命令 | 语法 | 作用 |
+| 命令 | 语法 | 说明 |
 | --- | --- | --- |
-| `expect` | `expect [引用...]` | 限定允许进入的对话 |
-| `check` | `check 表达式` | 条件不满足时终止序列 |
-| `set` | `set [global \| frame] 键 值` | 写入状态或 frame 字段 |
-| `get` | `get [global \| frame] 键` | 读取状态值或 frame 字段 |
-| `del` | `del [global] 键` | 删除状态键 |
-| `add` | `add [global] 键 值` | 数字相加或向列表追加 |
-| `sub` | `sub [global] 键 值` | 数字相减或从列表删除 |
-| `size` | `size [global] 键` | 读取列表大小 |
-| `goto` | `goto 引用` | 进入对话 |
-| `return` | `return [all]` | 结束当前（或全部）对话 |
-| `reset` | `/st reset` | 清空执行玩家的对话进度 |
-| `run_action` | `/st run_action <token>` | 执行点击命令的内部入口 |
-| `run` | `/st run <命名空间>:<函数名> [<参数>]` | 运行脚本函数 |
-| `give` | `/st give <目标> <物品> [数量]` | 发放数据包自定义物品 |
-| `debug` | `/st debug [suspend \| trace \| dump [global \| frame]]` | 调试开关与状态查看 |
+| `expect` | `/st expect [对话引用...]` | 替换当前 frame 的允许跳转集合；不传参数则取消限制。要求玩家有进行中对话且每个引用存在。 |
+| `check` | `/st check <表达式>` | 以 `Boolean(expr)` 求值；假值或异常均令命令失败并终止当前命令序列。 |
+| `goto` | `/st goto <对话引用>` | 压入目标对话 frame；当前无活动对话时必须写全 `脚本ID:对话名称`。 |
+| `return` | `/st return [all]` | 弹出当前顶层 frame；加 `all` 清空全部 frame 与点击允许集合。 |
+| `reset` | `/st reset` | 清空执行者的 frame 列表、挂起标记与点击允许集合，并写入当前脚本校验和。**不清除普通状态键**。 |
+| `run_action` | `/st run_action <token>` | 客户端点击对白文本时的内部执行入口。 |
+| `run` | `/st run <ns>:<fn> [<NBT>]` | 同步运行数据包 JS 脚本函数，详见[脚本函数](/reference/script-functions)。 |
+| `give` | `/st give <玩家选择器> <物品ID> [数量]` | 发放自定义物品，详见[自定义物品](/reference/items)。 |
+| `debug` | `/st debug [suspend\|trace\|dump [global\|frame]]` | 调试开关与诊断工具，见下文。 |
+
+## `/state` 状态命令
+
+所有状态命令默认作用于当前执行者的**玩家状态**；在命令后紧跟关键字 `global` 则读写**全局状态**。
+
+- **读取回退**：不带 `global` 的 `get`、`size` 优先查找玩家状态，找不到时回退查找全局状态；写入与删除（`set`、`del`、`add`、`sub`）仅写入玩家状态。
+- **`frame` 分支**：`set` 与 `get` 额外支持 `frame` 分支（目前仅支持 `intervalTicks`，必须为 `>= 0` 的整数；访问其他键报 `Unknown dialog frame key`；无进行中对话时命令失败）。
+- **保留键与禁用名**：
+  - `dialogStack`、`dialogScriptChecksum`、`dialogSuspended` 禁止任何读写（直接报错）。
+  - 玩家状态键名不能为 `global`（全部状态命令）或 `frame`（`set`/`get`）；全局状态可以使用这些名称（例如 `state set global frame 1`）。
+
+### 值解析规则（`set`、`add`、`sub`）
+
+命令取键名之后的全部剩余文本（可包含空格），按以下顺序解析：
+
+1. 若首尾为成对单引号 `'...'` 或双引号 `"..."`，去掉外层引号；
+2. `true` / `false` → `Boolean`；
+3. 整数 → `Int`（超出 32 位范围则升格为 `Long`）；
+4. 小数或科学计数法 → `Double`；
+5. 非法或超范围数字直接报错，其余文本按 `String` 存储。
+
+### 各子命令行为
+
+| 命令 | 语法 | 行为与边界 |
+| --- | --- | --- |
+| `set` | `/state set [global\|frame] <键> <值>` | 写入或覆盖键值。 |
+| `get` | `/state get [global\|frame] <键>` | 向命令来源输出当前值；键不存在则命令失败。 |
+| `del` | `/state del [global] <键>` | 删除指定键；键不存在时静默忽略。 |
+| `add` | `/state add [global] <键> <值>` | 目标为数字时相加；目标为列表时追加到末尾；键不存在时创建包含该元素的单元素列表；其他类型失败。 |
+| `sub` | `/state sub [global] <键> <值>` | 目标为数字时相减；目标为列表时删除首个相等元素（无匹配则失败）；键不存在或其他类型失败。 |
+| `size` | `/state size [global] <键>` | 输出并作为命令结果返回列表长度；键不存在或非列表时失败。 |
+
+#### 数值运算与全局回退细节
+
+- **整数运算**：先按 `Long` 计算（溢出 `Long` 失败）；若原值为 `Byte`/`Short`/`Int` 且操作数为 `Int`、结果仍在 `Int` 范围内，则写回 `Int`，否则写回 `Long`。
+- **浮点运算**：任一侧为小数则按 `Double` 计算；数字与非数字运算失败。
+- **全局值回退写回**：对「玩家状态不存在、但全局状态存在」的键执行不带 `global` 的 `add`/`sub` 时，会读取全局值参与运算，并将结果写入**玩家状态**（此后该玩家不再随全局值变化）。
+
+## `/st debug` 调试命令
+
+### 全局调试开关：`/st debug`
+
+不带子命令时切换全局调试开关（可由服务器控制台执行；不写入存档，停服重置为关闭；变更实时通过 [DebugStatePayload.kt](https://github.com/iceBear67/storyteller/blob/master/src/main/kotlin/io/ib67/mods/storyteller/net/DebugStatePayload.kt) 同步到所有客户端）。开启后生效 4 项行为：
+
+1. **聊天栏源码回显**（[DebugActionRenderer.kt](https://github.com/iceBear67/storyteller/blob/master/src/main/kotlin/io/ib67/mods/storyteller/dialog/runner/DebugActionRenderer.kt)）：对白仅在含条件、点击命令、颜色代码或内联命令时附加灰色源码行（发给同批观众）；命令与等待动作始终附加；条件为假被跳过的动作不显示。
+2. **客户端线框**（[TriggerDebugRenderer.kt](https://github.com/iceBear67/storyteller/blob/master/src/client/kotlin/io/ib67/mods/storyteller/client/TriggerDebugRenderer.kt)）：
+   - `collision_trigger`：红色区域线框
+   - `interact_trigger`：绿色碰撞盒线框
+   - `block_trigger`：蓝色方块线框
+   - `storyteller:character`：黄色包围盒 + 队伍色轮廓（无队伍为白色）
+3. **异常广播**：动作条件、`st_predicate`、`check` 求值抛异常时广播给全体在线玩家（`check` 正常求值为假仅通知执行者）。
+4. **世界发现广播**：若 `config/storyteller.json` 中 `announceWorld` 为 `true`，开启 UDP 组播。
+
+### 诊断子命令（不受全局调试开关限制）
+
+| 子命令 | 允许来源 | 输出说明 |
+| --- | --- | --- |
+| `/st debug suspend` | 仅玩家 | 切换执行者的 `dialogSuspended` 标记。 |
+| `/st debug trace` | 仅玩家 | 从栈底到栈顶打印全部 frame：`#0 脚本:对话 action=下标 ticks=刻数`（动作开始前 `ticks=null`；无 frame 时输出灰色 `No dialog frames`）。 |
+| `/st debug dump` | 仅玩家 | 按字母序打印玩家状态（每行超 50 字符换行，白键灰值，空时输出 `(empty)`；隐藏 3 个内部键；有活动对话时附带 6 个派生 frame 变量）。 |
+| `/st debug dump global` | 玩家/控制台 | 按相同格式打印全局状态。 |
+| `/st debug dump frame` | 仅玩家 | 打印 `suspended` 状态以及顶层 frame 的全部字段（含 `allowedContinuation` 与 `poppedCommands`；无对话时输出 `No active dialog frame`）。 |

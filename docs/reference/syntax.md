@@ -1,144 +1,137 @@
 # 脚本文法
 
-对话脚本的完整文法说明，按解析规则组织。入门教程见[对话脚本](../tutorial/scripting.md)。文法的行为以 `DialogParser` 的实现为准。
+## 文件位置与脚本 ID
 
-## 文件与脚本 ID
+- **重载监听器**：`storyteller:dialog_scripts`
+- **文件路径**：`data/<命名空间>/dialog/**/*.txt`
+- **脚本 ID**：文件相对 `dialog/` 的路径去掉 `.txt` 后缀。例如 `data/village/dialog/chapter/one.txt` 的脚本 ID 为 `chapter/one`。
+- **全局唯一性**：**命名空间不参与脚本 ID**。不同命名空间下产生相同脚本 ID 会导致整次数据包重载失败。
 
-脚本放在 `data/<命名空间>/dialog/` 下，扩展名 `.txt`，可以放在任意深度的子目录。注册表监听 ID 为 `storyteller:dialog_scripts`。脚本 ID 是文件路径相对 `dialog/` 去掉扩展名的部分：
+## 行类型与转义
 
-| 文件路径 | 脚本 ID |
-| --- | --- |
-| `data/village/dialog/intro.txt` | `intro` |
-| `data/village/dialog/chapter/one.txt` | `chapter/one` |
+解析器逐行读取文本，每行属于以下 4 类之一：
 
-命名空间不参与脚本 ID。不同命名空间产生相同 ID 时，整个数据包加载失败。
+| 行类型 | 形态 | 说明 |
+| --- | --- | --- |
+| 空行 | 仅含空白字符 | 忽略，不参与脚本校验和 |
+| 注释行 | 以 `#` 开头（忽略前导空白） | 忽略，不参与脚本校验和 |
+| 分界线 | `--- <对话名称>` | 开启新的子对话 |
+| 动作行 | `[(条件)] <动作>` | 对白动作或命令动作 |
 
-## 行
+### 转义规则
 
-```text
-文件     ::= { 行 }
-行       ::= 空行 | 注释行 | 分界线 | 动作行
-注释行   ::= [空白] "#" 任意字符
-```
+正文中**只有** `\#`（字面 `#`）与 `\$`（字面 `$`）具有转义含义，其他 `\x` 均按原样保留：
 
-空行与注释行不产生动作。行首的 `#` 可以用 `\#` 转义成正文。正文里除 `\#` 与 `\$` 之外的转义组合没有特殊含义，按原样保留。
+- **`:` 无转义**：`\:` 仍会切分说话人并在说话人名中保留 `\`。旁白需要冒号时使用全角 `：`。
+- **`&` 无转义**：后跟合法颜色/样式代码时必按样式解析，其余按字面保留。
+- **旁白行首限制**：无说话人的旁白行首不能以 `(`、`[` 或 `---` 开头（无转义）；以 `#` 开头需写作 `\#`。
 
-## 分界线
+## 分界线与对话引用
 
-```text
-分界线   ::= [空白] "---" [空白] 对话名称
-```
+- **语法**：`--- <对话名称>`（自动去掉两端空白）。
+- **命名约束**：对话名称不能为空，不能包含空白字符或半角冒号 `:`，不能与当前脚本 ID 或同文件内已有子对话重名。
+- **默认对话**：第一个分界线之前的内容为默认对话，名称与脚本 ID 相同。
+- **引用格式**：`[脚本ID:]对话名称`（对应 [DialogRef.kt](https://github.com/iceBear67/storyteller/blob/master/src/main/kotlin/io/ib67/mods/storyteller/dialog/DialogRef.kt)）。
+  - 省略 `脚本ID:` 时，解析为当前顶层对话所在脚本下的同名对话。
+  - 玩家当前无进行中对话时，必须写全 `脚本ID:对话名称`，否则报 `Invalid dialog reference`。
 
-`---` 之后去掉两端空白是对话名称。名称不能为空，不能包含空白或冒号，也不能与脚本 ID 或已有子对话重名。第一个分界线之前的动作组成默认对话，默认对话的名称与脚本 ID 相同。
+## 动作行与条件前缀
 
-## 动作行与条件
-
-```text
-动作行   ::= [空白] [条件] 动作
-条件     ::= "(" 表达式 ")"
-```
-
-条件位于行首，括号按嵌套配对，表达式去掉两端空白后不能为空，条件之后必须紧跟一个动作。条件在动作开始时求值一次，结果为假就跳过整个动作。去掉条件后，行首是 `[` 时按命令动作解析，其余情况按对白动作解析。
+- **语法**：`[(表达式)] 动作`
+- 前导条件使用圆括号按嵌套配对解析；表达式去掉两端空白后不能为空；闭括号 `)` 后必须紧跟动作内容。
+- 剥离前导条件与空白后：
+  - 以 `[` 开头 → **命令动作**；
+  - 其余 → **对白动作**。
 
 ## 命令动作
 
-```text
-命令动作 ::= "[" 命令序列 "]" [空白 选择器] [空白 行尾注释]
-```
-
-方括号按嵌套配对，命令内部可以出现方括号，例如 `[execute as @e[type=zombie] run say hi]`。右侧方括号之后只允许出现选择器与行尾注释。行尾注释从方括号后的第一个 `#` 开始，`#` 前的反斜杠不会阻止截断；方括号内部的 `#` 属于命令本身。
+- **语法**：`[命令序列] [@选择器] [#行尾注释]`
+- 方括号按嵌套深度配对，允许内部出现带方括号的原版选择器（如 `@e[type=zombie]`）。
+- 右括号 `]` 之后仅允许可选的执行者选择器与 `#` 行尾注释。
+- `]` 之后的 `\#` 不会阻止注释截断；`[...]` 内部的 `#` 属于命令本身，不触发行尾注释。
 
 ## 对白动作
 
-```text
-对白动作 ::= [人物 ":"] 正文 [空白 观众选择器] [点击命令]
-点击命令 ::= "[" 命令序列 "]" [空白 选择器]
-```
+- **语法**：`[人物:] 正文 [空白 @观众选择器] [[点击命令序列] [空白 @点击选择器]]`
 
-去掉条件后，先对整行截断行尾注释（第一个未转义的 `#` 之后的部分），再取第一个 `:` 分隔人物与正文；冒号没有转义形式，冒号之前的人物不能为空。分隔人物发生在识别点击命令与观众选择器之前，没有人物前缀的行里，这两部分中的 `:` 也会被当作人物分隔符。只有正文以配对的 `]` 结尾时，末尾的方括号才作为点击命令；找不到配对的 `[` 时，方括号保留为普通文本。点击命令与内联命令内部不能出现未转义的 `#`，它会先截断整行，可能让点击命令消失或让内联命令缺少结束的 `$`；写成 `\#` 会连同反斜杠进入命令。需要命令中出现 `#` 时，把命令写成独立的命令动作，方括号内部的 `#` 不会被截断。
+### 解析优先级
 
-观众选择器是正文末尾一个前面带空白、以 `@` 开头且内部没有空白的词。末尾只有一个 `@` 时按正文保留，不算观众选择器，这行末尾的点击命令也不会被识别。同一行还有点击命令时，观众选择器写在点击命令之前，点击命令右侧的选择器属于点击命令：
+剥离前导条件后，按严格顺序执行以下 4 步：
 
-```text
-Alice: 都过来 @a[distance=..10] [goto next] @p
-```
+1. **截断行尾注释**：在整行第一个未转义 `#` 处截断。
+   - 因此点击命令和内联命令内部**不能出现未转义 `#`**（会被截断并报缺失 `]` 或 `$`）；写 `\#` 会把反斜杠一并带入命令。命令必须含 `#` 时请改用独立命令动作。
+2. **切分说话人**：按第一个半角 `:` 分隔人物与正文，人物去空白后不可为空。
+   - **易错点**：无说话人的旁白/选项行中，点击命令、内联命令或选择器里出现的 `:`（例如 `&f▶ 接受 [goto quest:accepted]`）也会被当成说话人分隔符。同脚本内应省略脚本 ID（`[goto accepted]`）。
+3. **识别末尾点击命令**：仅当剩余内容以配对的 `]`（或 `] @点击选择器`）结尾时，识别为点击命令；未配对的 `[` 保留为普通文本。
+4. **识别观众选择器**：正文末尾（点击命令之前）以空白引导、以 `@` 开头且内部无空白的词。
+   - 仅单个 `@` 会按正文保留，并阻止后续点击命令识别；
+   - `@` 前无空白（如邮箱 `a@b.com`）按普通文本保留。
 
-这行对白发送给 `@a[distance=..10]` 匹配到的玩家，点击后以 `@p` 执行 `goto next`。没有观众选择器时使用 `data/storyteller/settings.json` 中的 `defaultAudienceSelector`：
+### 正文片段
 
-```json
-{
-  "defaultAudienceSelector": "@s"
-}
-```
+对白正文由以下片段组成：
 
-该字段在文件存在时必填，值为实体选择器字符串；缺少字段会让整次数据包重载失败。内置文件使用 `@s`，文件不存在时也使用 `@s`。该字段只影响没有写观众选择器的对白动作；命令动作与点击命令的选择器缺省为 `@s`。数据包在自己包里放同名文件即可覆盖，字段说明见[配置](./configuration.md)。以 `@` 开头但前面没有空白的词按普通文本处理，因此正文可以出现邮箱地址。
+- **字面文本**与转义 `\#`、`\$`。
+- **颜色与样式代码**：`&0`–`&9`、`&a`–`&f`、`&k`（混淆）、`&l`（粗体）、`&m`（删除线）、`&n`（下划线）、`&o`（斜体）、`&r`（重置），不区分大小写，仅作用于当前行。
+- **内联命令**：`$命令序列$`（内容不可为空）。渲染时执行一次并按序拼接输出；命令报错时将错误文本直接拼进正文（如 `Unknown state key`）。
+  - **禁止**在内联命令中使用流程与写状态命令：`expect`、`check`、`goto`、`return`、`wait`、`set`、`del`、`add`、`sub`（含 `state set/del/add/sub`），加载期报 `Flow command cannot be used in an inline command`。允许只读命令 `get`、`size` 及原版查询命令。
 
-## 正文片段
+### 说话人显示与配色
 
-```text
-正文     ::= { 字面文本 | 颜色符号 | 内联命令 | 转义井号 | 转义美元符 }
-颜色符号 ::= "&" 颜色代码
-颜色代码 ::= "0".."9" | "a".."f" | "k".."o" | "r"
-内联命令 ::= "$" 命令序列 "$"
-```
+- 渲染器链为 [NpcDialogueTextRenderer.kt](https://github.com/iceBear67/storyteller/blob/master/src/main/kotlin/io/ib67/mods/storyteller/dialog/runner/NpcDialogueTextRenderer.kt) 包裹 [SimpleDialogueTextRenderer.kt](https://github.com/iceBear67/storyteller/blob/master/src/main/kotlin/io/ib67/mods/storyteller/dialog/runner/SimpleDialogueTextRenderer.kt)。
+- **有说话人**：显示 `人物: 正文`（正文白色）。
+  - 若 `NpcRegistry` 存在纯文本名匹配的 NPC，则替换为该 NPC 带样式的 `name`；
+  - 否则按本次服务器运行中首次出现顺序循环分配 7 种内置颜色（第 8 个复用第 1 个，停服重置）。
+- **无说话人（旁白）**：整行灰色。
 
-颜色代码不区分大小写，改变后续文本的样式，未知的颜色代码按普通文本保留。`&` 没有转义形式。内联命令的两个 `$` 之间不能为空，渲染时执行命令序列并把输出拼接为文本；流程命令、写入状态的命令与 `wait` 不能写进内联命令，`get` 与 `size` 可以。
+## 命令序列、裸名、`repeatable` 与 `wait`
 
-## 命令序列与选择器
+- **语法**：`["repeatable" ";"] 命令 { ";" 命令 }`。每条命令去两端空白且不可为空；字面分号写成 `\;`（在 JSON 字符串中需双反斜杠写成 `\\;`）。
+- **裸名自动补前缀**（[CommandExecutor.kt](https://github.com/iceBear67/storyteller/blob/master/src/main/kotlin/io/ib67/mods/storyteller/dialog/runner/CommandExecutor.kt)，在对话脚本、触发实体与自定义物品交互中统一生效）：
+  - `expect`、`check`、`goto`、`return` → 自动补 `st `
+  - `set`、`get`、`del`、`add`、`sub`、`size` → 自动补 `state `
+  - 若需调用原版同名命令（例如原版 `return`），需置于 `execute ... run` 之后。
+- **选择器**：默认 `@s`，必须以 `@` 开头且不含空白。匹配多实体时对每个实体执行整条序列；Storyteller 脚本命令遇到非玩家实体会报错，原版命令正常以该实体为源执行。
+- **`repeatable`**：仅作为点击命令序列的第 1 条被识别为修饰符，且后面必须至少跟 1 条命令，用于解除单次点击限制。出现在独立命令动作第 1 条（或 `wait` 拆分后的某段第 1 条）会导致加载失败；出现在非第 1 条位置按未知命令处理。
+- **`wait`**：对话动作关键字（非 Minecraft 命令），**仅允许用于独立命令动作**，禁止用于点击命令：
+  - `wait`：永久等待；
+  - `wait <非负整数>`：等待指定游戏刻。
 
-```text
-命令序列 ::= [ "repeatable" ";" ] 命令 { ";" 命令 }
-选择器   ::= "@" 非空白字符序列
-```
+## 加载期后处理（Passes）
 
-命令之间用 `;` 分隔，每个命令去掉两端空白，禁止空命令；命令里的字面 `;` 写成 `\;`。选择器默认 `@s`，写出时以 `@` 开头，不能包含空白，可以带方括号。执行时用选择器查找实体，对每个匹配的实体执行整条命令序列；脚本命令对匹配到的玩家逐个生效，匹配到非玩家实体时命令报错。命令动作的选择器同时决定调试文本的发送对象；由 `wait` 拆分出的等待动作继承这个选择器。
+`DialogScriptRegistry` 解析完原始脚本后按顺序执行两个 Pass：
 
-`repeatable` 只在点击命令序列的第一条命令位置被识别为修饰符，此时点击 token 可以反复使用，后面必须至少跟一条命令。独立命令动作的命令序列的第一条命令是 `repeatable` 时脚本加载失败；`wait` 拆分后位于某段命令序列开头的 `repeatable` 同样让脚本加载失败。写在其余位置时它按普通命令执行，命令系统会在运行时报告未知命令。
+1. **`WaitActionPass`**：
+   - 截断 `return` 之后的同序列命令（独立命令动作与点击命令均截断）。
+   - 将命令序列中的 `wait` 拆分为独立的等待动作。拆分前后的命令段均成为独立动作，各自保留原条件与选择器，段间按 `intervalTicks` 推进，`check` 失败仅终止所在段。
+2. **`CommandTokenPass`**：
+   - 将所有独立命令动作与点击命令按 `(选择器, 命令序列, repeatable)` 计算 SHA-256 前 32 位十六进制作为 token 注册到 [CommandTokenRegistry.kt](https://github.com/iceBear67/storyteller/blob/master/src/main/kotlin/io/ib67/mods/storyteller/dialog/CommandTokenRegistry.kt)（相同内容复用同一 token）。
 
-## wait
+### 选择器校验时机
 
-`wait` 是动作关键字，不是 Minecraft 命令。写在命令序列里，加载脚本时被拆成独立的等待动作：
+- 命令动作选择器与观众选择器：在**数据包加载期**解析，非法直接报错导致重载失败。
+- 点击命令选择器：在**玩家点击时**解析。
 
-- `wait`：永久等待；
-- `wait 40`：等待 40 游戏刻，参数必须是非负整数。
+## 常见解析与加载错误表
 
-拆分后的动作各自保留原条件，`wait` 之后写在同一条序列里的命令在等待结束后再等一个动作间隔继续。`wait` 不能出现在点击命令里。
+任意下表错误均会导致整次 `/reload` 失败并保留旧数据（详细行号见 `logs/latest.log`）：
 
-## 脚本命令裸名
-
-脚本命令写在命令序列里时可以裸写名字。执行前会给 `expect`、`check`、`goto`、`return` 加上 `st ` 前缀，给 `set`、`get`、`del`、`add`、`sub`、`size` 加上 `state ` 前缀，交给命令系统处理。也可以直接写 `state set ...` 这样的完整形式。要执行原版同名命令时放在 `execute ... run` 之后。`wait` 是动作关键字，在加载阶段拆分，不经过命令系统。
-
-## 后处理
-
-解析器返回原始结果，`DialogScriptRegistry` 安装脚本表时按优先级执行两个处理步骤：
-
-1. **截断与拆分**：命令序列里 `return` 之后的命令被截断（点击命令同样处理），`wait` 被拆成独立的等待动作；
-2. **token 化**：命令动作与点击命令的「选择器与命令序列」注册到全局 token 表，动作只保留 token。token 由选择器、命令序列与 `repeatable` 标记计算 SHA-256 得到，取前 32 个十六进制字符；内容完全相同的命令调用得到相同 token。
-
-命令动作的选择器与对白的观众选择器在解析动作行时解析成 `ParsedSelector`，语法错误在脚本装载阶段报告；点击命令的选择器在点击执行时才解析。没有写观众选择器的对白动作使用解析器构造参数提供的默认值，该默认值来自 `settings.json` 的 `defaultAudienceSelector`。
-
-## 解析错误
-
-脚本文法错误与 token 化阶段的检查错误都会让整个数据包加载失败，旧脚本继续工作。解析器报告的错误信息带行号；token 化阶段检查 `repeatable` 报告的错误不带行号。常见错误：
-
-| 错误 | 原因 |
-| --- | --- |
-| `Divider is missing a dialog name` | 分界线后面没有名称 |
-| `Invalid dialog name` | 对话名称包含空白或冒号 |
-| `Duplicate dialog name` | 名称与脚本 ID 或已有子对话重复 |
-| `Condition is missing a closing parenthesis` | 条件缺少右括号 |
-| `Condition is empty` | 括号内表达式为空 |
-| `Condition is not followed by an action` | 条件后面没有动作 |
-| `Command action is missing a closing bracket` | 命令动作缺少右方括号 |
-| `Unexpected content after command action` | 方括号后出现选择器与注释之外的内容 |
-| `Invalid selector` | 选择器格式错误 |
-| `Speaker is empty` | 冒号之前的人物名称为空 |
-| `Inline command is missing a closing $` | 内联命令缺少结束的 `$` |
-| `Flow command cannot be used in an inline command` | 流程命令、写入状态的命令或 `wait` 写进了内联命令 |
-| `Command is empty` | 命令序列里出现空的命令 |
-| `Invalid wait timeout` | `wait` 的参数不是非负整数 |
-| `wait cannot be used in a click command` | `wait` 写进了点击命令 |
-| `repeatable can only be used in a click command` | 独立命令动作的第一条命令是 `repeatable`，或 `wait` 拆分后某段命令序列的第一条命令是 `repeatable` |
-| `repeatable must be followed by a command` | 点击命令里 `repeatable` 后面没有命令 |
-
-游戏内加载做文法解析与 token 化检查；脚本命令的参数错误与 `goto`、`expect` 的目标错误在命令执行时报告。编辑器诊断检查当前文档的文法、脚本命令参数与状态键名，`stc lint` 另外检查工作区内的跨文件引用，完整清单见 `stc lint` 的诊断输出（[工具链](./toolchain.md)）。
+| 错误信息 | 阶段 | 原因 |
+| --- | --- | --- |
+| `Divider is missing a dialog name` | 解析 | `---` 后缺少对话名称 |
+| `Invalid dialog name` | 解析 | 对话名称含空白或冒号 |
+| `Duplicate dialog name` | 解析 | 同文件内子对话重名或与脚本 ID 同名 |
+| `Condition is missing a closing parenthesis` | 解析 | 条件括号未闭合 |
+| `Condition is empty` | 解析 | `()` 内为空 |
+| `Condition is not followed by an action` | 解析 | 条件后无动作内容 |
+| `Command action is missing a closing bracket` | 解析 | `[...` 缺少闭合 `]` |
+| `Unexpected content after command action` | 解析 | `]` 后出现非选择器、非注释的额外内容 |
+| `Invalid selector` | 解析 | 加载期校验的选择器语法无效 |
+| `Speaker is empty` | 解析 | 行首直接以 `:` 开头 |
+| `Inline command is missing a closing $` | 解析 | `$...` 未闭合（常因行内 `#` 提前截断） |
+| `Flow command cannot be used in an inline command` | 解析 | 内联命令中使用了流程或写状态命令 |
+| `Command is empty` | 解析 | 命令序列含空段（如 `;;` 或末尾多余 `;`） |
+| `Invalid wait timeout` | Pass | `wait` 参数不是非负整数 |
+| `wait cannot be used in a click command` | Pass | 在点击命令中使用了 `wait` |
+| `repeatable can only be used in a click command` | Token 化 | 独立命令动作首位出现 `repeatable`（不带行号） |
+| `repeatable must be followed by a command` | Token 化 | 点击命令只有 `repeatable` 无后续命令（不带行号） |

@@ -1,0 +1,210 @@
+{
+  "name": "mcfunction",
+  "aliases": ["mcf"],
+  "scopeName": "source.mcfunction",
+  "fileTypes": ["mcfunction"],
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#storyteller-command" },
+    { "include": "#command-head" },
+    { "include": "#command-args" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.number-sign.mcfunction",
+      "match": "^\\s*#.*$"
+    },
+    "storyteller-command": {
+      "patterns": [
+        {
+          "match": "(?:^\\s*(/)?|(?<=\\brun\\s))(st)\\s+(expect|check|goto|return|reset|run_action|run|give|debug)(?=\\s|$)(?:\\s+(all|suspend|trace|dump)(?=\\s|$)(?:\\s+(global|frame)(?=\\s|$))?)?",
+          "captures": {
+            "1": { "name": "punctuation.definition.command.mcfunction" },
+            "2": { "name": "keyword.control.storyteller.mcfunction" },
+            "3": { "name": "keyword.control.storyteller.mcfunction" },
+            "4": { "name": "keyword.other.storyteller.mcfunction" },
+            "5": { "name": "keyword.other.storyteller.mcfunction" }
+          }
+        },
+        {
+          "match": "(?:^\\s*(/)?|(?<=\\brun\\s))(state)\\s+(set|get|del|add|sub|size)(?=\\s|$)(?:\\s+(global|frame)(?=\\s|$))?(?:\\s+([A-Za-z0-9_.-]+))?",
+          "captures": {
+            "1": { "name": "punctuation.definition.command.mcfunction" },
+            "2": { "name": "keyword.control.storyteller.mcfunction" },
+            "3": { "name": "keyword.control.storyteller.mcfunction" },
+            "4": { "name": "keyword.other.storyteller.mcfunction" },
+            "5": { "name": "support.type.property-name.storyteller.mcfunction" }
+          }
+        }
+      ]
+    },
+    "command-head": {
+      "patterns": [
+        {
+          "match": "^\\s*(/)?(execute)(?=\\s|$)",
+          "captures": {
+            "1": { "name": "punctuation.definition.command.mcfunction" },
+            "2": { "name": "keyword.control.execute.mcfunction" }
+          }
+        },
+        {
+          "match": "(?:^\\s*(/)?|(?<=\\brun\\s))([a-zA-Z_][a-zA-Z0-9_:-]*)(?=\\s|$)",
+          "captures": {
+            "1": { "name": "punctuation.definition.command.mcfunction" },
+            "2": { "name": "entity.name.function.mcfunction" }
+          }
+        }
+      ]
+    },
+    "command-args": {
+      "patterns": [
+        { "include": "#selector" },
+        { "include": "#snbt-compound" },
+        { "include": "#snbt-list" },
+        { "include": "#string-double" },
+        { "include": "#string-single" },
+        { "include": "#execute-keywords" },
+        { "include": "#namespaced-id" },
+        { "include": "#coordinate" },
+        { "include": "#boolean" },
+        { "include": "#number" }
+      ]
+    },
+    "execute-keywords": {
+      "name": "keyword.other.execute.mcfunction",
+      "match": "\\b(as|at|in|positioned|aligned|rotated|facing|anchored|if|unless|store|result|success|score|run|add|remove|list|master|music|record|weather|block|hostile|neutral|player|ambient|voice)\\b"
+    },
+    "selector": {
+      "patterns": [
+        {
+          "begin": "(@[spaer])(\\[)",
+          "beginCaptures": {
+            "1": { "name": "variable.parameter.selector.mcfunction" },
+            "2": { "name": "punctuation.section.brackets.begin.mcfunction" }
+          },
+          "end": "\\]",
+          "endCaptures": {
+            "0": { "name": "punctuation.section.brackets.end.mcfunction" }
+          },
+          "patterns": [
+            { "include": "#snbt-compound" },
+            { "include": "#string-double" },
+            { "include": "#string-single" },
+            {
+              "match": "([a-zA-Z_][a-zA-Z0-9_]*)\\s*(=)\\s*(!)?",
+              "captures": {
+                "1": { "name": "support.type.property-name.selector.mcfunction" },
+                "2": { "name": "keyword.operator.assignment.mcfunction" },
+                "3": { "name": "keyword.operator.logical.mcfunction" }
+              }
+            },
+            {
+              "name": "keyword.operator.range.mcfunction",
+              "match": "\\.\\."
+            },
+            {
+              "name": "punctuation.separator.comma.mcfunction",
+              "match": ","
+            },
+            { "include": "#namespaced-id" },
+            { "include": "#boolean" },
+            { "include": "#number" }
+          ]
+        },
+        {
+          "name": "variable.parameter.selector.mcfunction",
+          "match": "@[spaer]\\b"
+        }
+      ]
+    },
+    "snbt-compound": {
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": { "name": "punctuation.section.braces.begin.mcfunction" }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": { "name": "punctuation.section.braces.end.mcfunction" }
+      },
+      "patterns": [
+        { "include": "#snbt-compound" },
+        { "include": "#snbt-list" },
+        {
+          "match": "([A-Za-z_][A-Za-z0-9_.-]*)\\s*(:)",
+          "captures": {
+            "1": { "name": "support.type.property-name.snbt.mcfunction" },
+            "2": { "name": "punctuation.separator.key-value.mcfunction" }
+          }
+        },
+        { "include": "#string-double" },
+        { "include": "#string-single" },
+        { "include": "#boolean" },
+        { "include": "#number" },
+        {
+          "name": "punctuation.separator.comma.mcfunction",
+          "match": ","
+        }
+      ]
+    },
+    "snbt-list": {
+      "begin": "\\[",
+      "beginCaptures": {
+        "0": { "name": "punctuation.section.brackets.begin.mcfunction" }
+      },
+      "end": "\\]",
+      "endCaptures": {
+        "0": { "name": "punctuation.section.brackets.end.mcfunction" }
+      },
+      "patterns": [
+        { "include": "#snbt-compound" },
+        { "include": "#snbt-list" },
+        { "include": "#string-double" },
+        { "include": "#string-single" },
+        { "include": "#boolean" },
+        { "include": "#number" },
+        {
+          "name": "punctuation.separator.comma.mcfunction",
+          "match": ","
+        }
+      ]
+    },
+    "string-double": {
+      "name": "string.quoted.double.mcfunction",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.mcfunction",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "string-single": {
+      "name": "string.quoted.single.mcfunction",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        {
+          "name": "constant.character.escape.mcfunction",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "namespaced-id": {
+      "name": "entity.name.type.resource.mcfunction",
+      "match": "#?[a-z0-9_.-]+:[A-Za-z0-9_./-]+"
+    },
+    "coordinate": {
+      "name": "constant.numeric.coordinate.mcfunction",
+      "match": "(?:^|(?<=\\s))[~^](?:[+-]?\\d+(?:\\.\\d+)?)?(?=\\s|$)"
+    },
+    "boolean": {
+      "name": "constant.language.boolean.mcfunction",
+      "match": "\\b(true|false)\\b"
+    },
+    "number": {
+      "name": "constant.numeric.mcfunction",
+      "match": "(?<![A-Za-z0-9_])-?\\d+(?:\\.\\d+)?[bBsSlLfFdD]?\\b"
+    }
+  }
+}

@@ -1,84 +1,78 @@
-# 条件表达式
+# 条件表达式与选择器
 
-条件表达式出现在三个地方：动作行开头的 `(表达式)`、脚本命令 `check 表达式`、实体选择器字段 `st_predicate=表达式`。三处的变量相同，`check` 会先把表达式转换成布尔值。NPC 行为与技能的 `when` 使用另一套求值环境与参数，见[NPC 行为](./npc-behavior.md)。
+## 条件表达式（GraalJS）
 
-## 求值规则
+条件表达式用于三个位置：
 
-表达式用 JavaScript（GraalJS）求值。动作条件与 `st_predicate` 要求表达式返回布尔值，返回其他类型视为错误；`check` 先把表达式包成 `Boolean(表达式)`，按 JavaScript 的真值规则得到布尔值，结果为假时命令失败。相同源码的表达式只编译一次。表达式里可以用 JavaScript 的比较、逻辑与算术运算：
+- 动作行前导条件 `(expr)`：必须返回 `boolean`，否则报错。
+- 流程守卫命令 `check expr`：以 `Boolean(expr)` 按 JS 真值规则求值。
+- 原版实体选择器 `st_predicate=expr`：必须返回 `boolean`，否则报错。
 
-```text
-(chapter >= 2 && name != "Bob")
-(global.quest_done == true)
-quest_accepted == null
-```
+> 注：NPC 技能状态机的 `when` 表达式运行在独立的求值环境中，详见[NPC、行为与技能](/reference/npc)。
 
-表达式可以访问 `Math`、`JSON`、`Number`、`String`、`Boolean`、`Array`、`Object`、`Date`、`RegExp`、`parseInt`、`parseFloat`、`isNaN`、`isFinite` 以及 `NaN`、`Infinity`、`undefined`；`globalThis`、`console`、`Map`、`Set` 等其他全局对象不可用。直接给变量赋值会让表达式出错；`global` 与状态值在条件里只读，赋值不会写入状态。
+### 执行环境与沙箱限制
 
-## 变量
+- 相同源码的表达式只编译一次并复用。
+- **可用内置对象**：`Math`、`JSON`、`Number`、`String`、`Boolean`、`Array`、`Object`、`Date`、`RegExp`、`parseInt`、`parseFloat`、`isNaN`、`isFinite`、`NaN`、`Infinity`、`undefined`。
+- **不可用对象**：`globalThis`、`console`、`Map`、`Set` 等未暴露；所有变量绑定均为只读，尝试赋值会报错或无效。
 
-### 玩家状态
+### 变量查找优先级
 
-执行玩家的状态键名直接作为变量。玩家状态里没有的键会继续在全局状态里查找，玩家设置过的同名键优先。玩家状态与全局状态都没有这个键时，变量的值是 `undefined`，因此 `键名 == null` 可以判断「还没有这个键」：
+求值时按以下顺序解析标识符：
 
-```text
-(quest_done != null) Bob: 你已经完成了。
-(quest_done == null) Bob: 你还没接过这个任务。
-```
+1. **6 个活动对话 Frame 派生变量**：
+   - `currentScriptId`
+   - `currentDialogId`
+   - `actionIndex`
+   - `actionTicks`（动作开始前为 `null`，此时会回退查找状态中的同名键）
+   - `sessionIntervalTicks`
+   - `sessionNextActionTick`
+   - 无活动对话时以上变量均为 `undefined`；请避免将普通状态命名为这 6 个名称。
+2. **玩家状态**：仅合法 JavaScript 标识符可直接按名称引用；`dialogStack`、`dialogScriptChecksum`、`dialogSuspended` 不可见。
+3. **全局状态**：与玩家状态同名时玩家状态优先；也可通过 `global.key` 或 `global["非标识符键"]` 显式访问全局状态。
+4. **未定义回退**：均不存在时返回 `undefined`（推荐用 `key == null` 判断未设置）。
 
-只有合法的 JavaScript 标识符可以直接作为变量引用；键名含 `-`、`.`、`+`、以数字开头或与 JavaScript 关键字同名时，写在条件里不会按状态键求值。动作条件读取执行动作的玩家，`check` 读取命令当前目标的玩家，`st_predicate` 对选择器匹配到的每个候选玩家分别读取该玩家的状态，非玩家实体不匹配。
+### 类型映射
 
-`dialogStack`、`dialogScriptChecksum`、`dialogSuspended` 是内部键，不会出现在条件变量里。
-
-### 全局状态
-
-全局状态通过 `global` 对象访问：
-
-```text
-(global.chapter == 3)
-(global.dialogIntervalTicks > 1)
-```
-
-全局状态的键名不是合法 JavaScript 标识符时，用 `global["键名"]` 读取。
-
-### 对话变量
-
-玩家有进行中的对话时，顶层对话的字段作为变量提供：
-
-| 变量 | 含义 |
+| 存档类型 | JS 中的类型 |
 | --- | --- |
-| `currentScriptId` | 当前脚本 ID |
-| `currentDialogId` | 当前对话 ID |
-| `actionIndex` | 当前动作下标 |
-| `actionTicks` | 当前动作已经过的游戏刻；动作开始前读取状态里的同名键 |
-| `sessionIntervalTicks` | 当前对话的动作间隔 |
-| `sessionNextActionTick` | 下一个动作允许开始的游戏刻 |
+| `Boolean` | `boolean` |
+| `Byte` / `Short` / `Int` / `Long` / `Float` / `Double` | `number` |
+| `String` | `string` |
+| `List` | `Array` |
+| `Map<String, Any>` | `Object` |
 
-对话进行期间，这六个名称优先于玩家状态与全局状态里的同名键；其中 `actionTicks` 在动作开始前由 frame 提供的值为空，此时读取状态里的同名键。没有进行中的对话且状态里没有同名键时，这些变量求值为 `undefined`。相等比较、大小比较与 `== null` 按 JavaScript 规则得到布尔值；算术运算得到 `NaN`，在动作条件与 `st_predicate` 里会因结果不是布尔值而出错。访问 `undefined` 的属性或方法、调用 `undefined` 同样会出错。不要用这六个名称作为状态键。
+### 异常处理
 
-## 值与 JavaScript 类型
+三种调用位置的异常均会记录服务端日志，并在全局调试模式开启时广播给全部在线玩家，但对会话的影响不同：
 
-| 状态值类型 | 表达式里的类型 |
+| 位置 | 异常后果 |
 | --- | --- |
-| 布尔 | `boolean` |
-| 整数、小数 | `number` |
-| 字符串 | `string` |
-| 列表 | 数组 |
-| 字符串键映射 | 对象 |
+| 动作行 `(expr)` | 挂起玩家对话（`dialogSuspended = true`） |
+| `check expr` | 终止当前命令序列剩余命令，继续下一动作（**不挂起**） |
+| `st_predicate=expr` | 该候选玩家视为不匹配 |
 
-`set` 写入的值是布尔、数字或字符串；列表可以由 `add` 创建和追加元素、由 `sub` 删除元素，也可以由脚本函数或手工编辑的存档写入；映射可以来自脚本函数写入的普通对象或手工编辑的存档。
+---
 
-## 出错行为
+## 原版实体选择器字段
 
-表达式求值为假或抛出异常时的表现按出现位置不同：
+`StateSelectorOptions` 向原版实体选择器注册了三个字段。这三个字段**仅匹配玩家**，且在同一选择器中每个字段最多出现一次：
 
-| 位置 | 行为 |
-| --- | --- |
-| 动作条件 | 求值为假时跳过该动作，对话继续执行后续动作；表达式抛出异常时玩家被挂起，对话停止推进，错误写入日志，调试模式广播 |
-| `check` 命令 | 求值为假时命令失败，序列终止；表达式抛出异常时命令失败，序列终止，错误写入日志，调试模式广播 |
-| `st_predicate` | 求值为假或抛出异常时该候选玩家不匹配选择器，抛出异常时错误写入日志，调试模式广播 |
+| 字段 | 语法 | 规则与边界 |
+| --- | --- | --- |
+| `st_key` | `st_key=<键名>` | 匹配存在该状态键的玩家（查玩家状态与全局状态）；拒绝 3 个内部保留键；**读不到 6 个 Frame 派生变量**。 |
+| `st_value` | `st_value=<值>` | 将 `st_key` 对应状态值转为字符串后与给定字面量精确比对。**必须写在同选择器的 `st_key` 之后**。不加引号时仅允许 `[A-Za-z0-9_.-+]`；含空格、逗号、冒号、斜杠、`!`、`=` 等字符时需加引号。 |
+| `st_predicate` | `st_predicate=<表达式>` | 对每个候选玩家求值条件表达式（可访问 6 个 Frame 派生变量与 `global`）。含特殊字符时需加引号。 |
 
-挂起的恢复见[调试与排错](../tutorial/debugging.md)。
+### 示例
 
-## 编辑器支持
+```mcfunction
+# 选中所有已完成灯塔任务的玩家
+@a[st_key=quest_lighthouse,st_value=3]
 
-VS Code 扩展为对话脚本里动作行开头的 `(表达式)` 提供补全、悬停与 JavaScript 诊断，表达式交给内置的 TypeScript 语言服务处理。`check` 命令与 `st_predicate` 里的表达式没有补全、悬停与诊断。状态键来自工作区对话脚本里的 `set`、`add`、`sub`、`del` 命令，按 `set` 的用法推断类型并作为变量补全；不是合法 JavaScript 标识符的键不会补全，只由脚本函数写入的键没有补全，还会被诊断报告为未定义标识符。全局键既作为 `global` 对象的属性提供，也作为顶层变量提供，玩家同名键优先。六个 frame 变量按 `string | undefined` 或 `number | undefined` 提供。详见[工具链](./toolchain.md)。
+# 选中金币大于等于 50 且尚未获得 VIP 标记的玩家
+@a[st_predicate="coins >= 50 && !vip"]
+
+# 选中正处于特定脚本对话中的玩家
+@a[st_predicate="currentScriptId === 'keeper'"]
+```

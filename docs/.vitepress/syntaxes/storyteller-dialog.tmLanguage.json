@@ -1,0 +1,303 @@
+{
+  "name": "storyteller-dialog",
+  "aliases": ["dialog", "st-dialog", "storyteller"],
+  "scopeName": "source.storyteller-dialog",
+  "embeddedLangs": ["javascript", "mcfunction"],
+  "patterns": [
+    { "include": "#comment-line" },
+    { "include": "#divider-line" },
+    { "include": "#action-with-condition" },
+    { "include": "#command-action-line" },
+    { "include": "#dialogue-action-line" }
+  ],
+  "repository": {
+    "comment-line": {
+      "name": "comment.line.number-sign.storyteller",
+      "match": "^\\s*#.*$"
+    },
+    "divider-line": {
+      "match": "^\\s*(---)(?:\\s+([^\\s:#]+))?\\s*(#.*)?$",
+      "captures": {
+        "1": { "name": "keyword.operator.divider.storyteller" },
+        "2": { "name": "entity.name.type.dialog.storyteller" },
+        "3": { "name": "comment.line.number-sign.storyteller" }
+      }
+    },
+    "action-with-condition": {
+      "begin": "^\\s*(?=\\()",
+      "end": "$",
+      "patterns": [
+        { "include": "#leading-condition" },
+        {
+          "begin": "(?<=\\))\\s*(?=\\[)",
+          "end": "(?=$)",
+          "patterns": [
+            { "include": "#command-action-body" }
+          ]
+        },
+        {
+          "begin": "(?<=\\))\\s*(?=[^\\[\\s])",
+          "end": "(?=$)",
+          "patterns": [
+            { "include": "#dialogue-body" }
+          ]
+        }
+      ]
+    },
+    "leading-condition": {
+      "begin": "\\G(\\()",
+      "beginCaptures": {
+        "1": { "name": "punctuation.section.parens.begin.storyteller" }
+      },
+      "end": "(\\)|(?=$))",
+      "endCaptures": {
+        "1": { "name": "punctuation.section.parens.end.storyteller" }
+      },
+      "contentName": "meta.embedded.line.javascript.storyteller",
+      "patterns": [
+        { "include": "#nested-parens" },
+        { "include": "source.js" }
+      ]
+    },
+    "nested-parens": {
+      "begin": "\\(",
+      "beginCaptures": {
+        "0": { "name": "punctuation.section.parens.begin.storyteller" }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": { "name": "punctuation.section.parens.end.storyteller" }
+      },
+      "patterns": [
+        { "include": "#nested-parens" },
+        { "include": "source.js" }
+      ]
+    },
+    "command-action-line": {
+      "begin": "^\\s*(?=\\[)",
+      "end": "$",
+      "patterns": [
+        { "include": "#command-action-body" }
+      ]
+    },
+    "command-action-body": {
+      "patterns": [
+        {
+          "begin": "\\[",
+          "beginCaptures": {
+            "0": { "name": "punctuation.section.brackets.begin.storyteller" }
+          },
+          "end": "\\]",
+          "endCaptures": {
+            "0": { "name": "punctuation.section.brackets.end.storyteller" }
+          },
+          "patterns": [
+            { "include": "#command-sequence" }
+          ]
+        },
+        { "include": "#trailing-selector" },
+        {
+          "name": "comment.line.number-sign.storyteller",
+          "match": "#.*$"
+        }
+      ]
+    },
+    "dialogue-action-line": {
+      "begin": "^\\s*(?=\\S)",
+      "end": "$",
+      "patterns": [
+        { "include": "#dialogue-body" }
+      ]
+    },
+    "dialogue-body": {
+      "patterns": [
+        {
+          "match": "\\G([^:#$\\[\\n]+?)(:)",
+          "captures": {
+            "1": { "name": "entity.name.tag.speaker.storyteller" },
+            "2": { "name": "punctuation.separator.speaker.storyteller" }
+          }
+        },
+        {
+          "name": "constant.character.escape.storyteller",
+          "match": "\\\\[#\\$]"
+        },
+        {
+          "name": "comment.line.number-sign.storyteller",
+          "match": "#.*$"
+        },
+        {
+          "name": "constant.other.color.storyteller",
+          "match": "&[0-9a-fk-orA-FK-OR]"
+        },
+        {
+          "begin": "\\$",
+          "beginCaptures": {
+            "0": { "name": "punctuation.definition.template-expression.begin.storyteller" }
+          },
+          "end": "\\$|(?=$)",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.template-expression.end.storyteller" }
+          },
+          "patterns": [
+            { "include": "#command-sequence" }
+          ]
+        },
+        {
+          "begin": "(\\[)(?=.*\\]\\s*(?:@\\S+)?\\s*(?:#.*)?$)",
+          "beginCaptures": {
+            "1": { "name": "punctuation.section.brackets.begin.storyteller" }
+          },
+          "end": "\\]",
+          "endCaptures": {
+            "0": { "name": "punctuation.section.brackets.end.storyteller" }
+          },
+          "patterns": [
+            { "include": "#command-sequence" }
+          ]
+        },
+        { "include": "#trailing-selector" }
+      ]
+    },
+    "trailing-selector": {
+      "patterns": [
+        {
+          "begin": "(?<=\\s)(@[spaer])(\\[)",
+          "beginCaptures": {
+            "1": { "name": "variable.parameter.selector.storyteller" },
+            "2": { "name": "punctuation.section.brackets.begin.storyteller" }
+          },
+          "end": "\\]",
+          "endCaptures": {
+            "0": { "name": "punctuation.section.brackets.end.storyteller" }
+          },
+          "patterns": [
+            { "include": "source.mcfunction#snbt-compound" },
+            { "include": "source.mcfunction#string-double" },
+            { "include": "source.mcfunction#string-single" },
+            {
+              "match": "([a-zA-Z_][a-zA-Z0-9_]*)\\s*(=)\\s*(!)?",
+              "captures": {
+                "1": { "name": "support.type.property-name.selector.storyteller" },
+                "2": { "name": "keyword.operator.assignment.storyteller" },
+                "3": { "name": "keyword.operator.logical.storyteller" }
+              }
+            },
+            {
+              "name": "keyword.operator.range.storyteller",
+              "match": "\\.\\."
+            },
+            {
+              "name": "punctuation.separator.comma.storyteller",
+              "match": ","
+            },
+            { "include": "source.mcfunction#namespaced-id" },
+            { "include": "source.mcfunction#boolean" },
+            { "include": "source.mcfunction#number" }
+          ]
+        },
+        {
+          "name": "variable.parameter.selector.storyteller",
+          "match": "(?<=\\s)@[spaer](?=\\s|$|\\[|#)"
+        }
+      ]
+    },
+    "command-sequence": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.storyteller",
+          "match": "\\\\;"
+        },
+        {
+          "name": "punctuation.separator.command.storyteller",
+          "match": ";"
+        },
+        {
+          "name": "storage.modifier.repeatable.storyteller",
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*\\brepeatable\\b(?=\\s*;)"
+        },
+        {
+          "begin": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*(?:(st)\\s+)?(check)(?=\\s)",
+          "beginCaptures": {
+            "1": { "name": "keyword.control.storyteller" },
+            "2": { "name": "keyword.control.storyteller" }
+          },
+          "end": "(?=(?<!\\\\);|\\]|\\$|$)",
+          "contentName": "meta.embedded.line.javascript.storyteller",
+          "patterns": [
+            { "include": "#nested-command-brackets" },
+            { "include": "source.js" }
+          ]
+        },
+        {
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*(?:(st)\\s+)?(goto)(?:\\s+([^\\s;\\]\\$]+))?",
+          "captures": {
+            "1": { "name": "keyword.control.storyteller" },
+            "2": { "name": "keyword.control.storyteller" },
+            "3": { "name": "entity.name.type.dialog.storyteller" }
+          }
+        },
+        {
+          "begin": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*(?:(st)\\s+)?(expect)(?=\\s|;|\\]|$)",
+          "beginCaptures": {
+            "1": { "name": "keyword.control.storyteller" },
+            "2": { "name": "keyword.control.storyteller" }
+          },
+          "end": "(?=(?<!\\\\);|\\]|\\$|$)",
+          "patterns": [
+            {
+              "name": "entity.name.type.dialog.storyteller",
+              "match": "[^\\s;\\]\\$]+"
+            }
+          ]
+        },
+        {
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*(?:(st)\\s+)?(return)(?:\\s+(all)(?=\\s|;|\\]|$))?",
+          "captures": {
+            "1": { "name": "keyword.control.storyteller" },
+            "2": { "name": "keyword.control.storyteller" },
+            "3": { "name": "keyword.other.storyteller" }
+          }
+        },
+        {
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*(wait)(?:\\s+(\\d+))?",
+          "captures": {
+            "1": { "name": "keyword.control.storyteller" },
+            "2": { "name": "constant.numeric.storyteller" }
+          }
+        },
+        {
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*(?:(state)\\s+)?(set|add|sub|get|del|size)(?=\\s)(?:\\s+(global|frame)(?=\\s))?(?:\\s+([A-Za-z0-9_.-]+))?",
+          "captures": {
+            "1": { "name": "keyword.control.storyteller" },
+            "2": { "name": "keyword.control.storyteller" },
+            "3": { "name": "keyword.other.storyteller" },
+            "4": { "name": "support.type.property-name.storyteller" }
+          }
+        },
+        {
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*(st)\\s+(run|give|reset|debug)(?=\\s|;|\\]|\\$|$)",
+          "captures": {
+            "1": { "name": "keyword.control.storyteller" },
+            "2": { "name": "keyword.control.storyteller" }
+          }
+        },
+        {
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$))\\s*([a-zA-Z_][a-zA-Z0-9_:-]*)(?=\\s|;|\\]|\\$|$)",
+          "captures": {
+            "1": { "name": "entity.name.function.mcfunction" }
+          }
+        },
+        { "include": "source.mcfunction#command-args" }
+      ]
+    },
+    "nested-command-brackets": {
+      "begin": "\\[",
+      "end": "\\]",
+      "patterns": [
+        { "include": "#nested-command-brackets" },
+        { "include": "source.js" }
+      ]
+    }
+  }
+}
