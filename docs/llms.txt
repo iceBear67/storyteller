@@ -154,8 +154,8 @@
 ## 5. 命令与权限
 
 ### 5.1 聊天栏权限
-- **管理员（等级 2）**：`/st expect`、`/st goto`、`/st check`、`/st try`、`/st run`、`/st give`、`/st debug`、`/state set`、`/state del`、`/state add`、`/state sub`。
-- **所有玩家**：`/st return`、`/st reset`、`/st run_action`、`/state get`、`/state size`。
+- **管理员（等级 2）**：`/st expect`、`/st goto`、`/st check`、`/st try`、`/st run`、`/st give`、`/st debug`、`/st reset player`、`/st reset global`、`/st reset all`、`/state set`、`/state del`、`/state add`、`/state sub`。
+- **所有玩家**：`/st return`、`/st reset`（无参数）、`/st run_action`、`/state get`、`/state size`。
 - 在脚本、触发实体、自定义物品中执行时统一拥有管理员权限。
 
 ### 5.2 流程与工具命令
@@ -165,7 +165,7 @@
 | `check` | `check <表达式>` | 按 JS 真值求值（`Boolean(expr)`），假值或异常以标准命令失败结束并终止当前序列 |
 | `goto` | `goto <引用>` | 压入目标对话；无进行中对话时需写全 `脚本:对话` |
 | `return` | `return [all]` | 弹出当前 frame；`all` 清空全部 frame 与点击允许集合 |
-| `reset` | `/st reset` | 清空执行者 frame 列表、挂起标记与允许集合，并写入当前脚本校验和（不清除普通状态键） |
+| `reset` | `/st reset [player [<玩家选择器>]\|global\|all]` | 无参数仅清空执行者 frame 列表、挂起标记与允许集合并写入当前脚本校验和（保留普通状态键）；`player` 清空目标玩家（默认执行者）全部玩家状态、对话状态与令牌记录；`global` 清空全局状态；`all` 清空全局状态、所有玩家状态（含离线 `.nbt` 存档）与全部玩家令牌记录 |
 | `try` | `try <命令>` | 同步执行任意命令（支持裸名补前缀），屏蔽语法错误、运行失败、异常与失败输出，固定返回成功（保留成功输出） |
 | `run_action` | `/st run_action <token>` | 客户端点击对白内部入口 |
 | `run` | `/st run <ns>:<fn> [<NBT>]` | 运行脚本函数，详见第 8 节 |
@@ -231,7 +231,7 @@
 - **读写时机**：服务器启动加载全局，玩家加入加载玩家；世界保存、停服、玩家断线时仅写 dirty 状态（临时文件原子替换）。NBT 损坏会直接抛异常（阻止玩家加入或服务器启动，需修复或删除文件）。
 - **脚本校验和**：对 `格式版本 + 排序后的脚本（默认对话 + 排序子对话）` 计算 SHA-256（64 位十六进制）。注释与空行不影响；**任意一个脚本**的 ID/动作/条件/文本/命令变化或模组升级改变格式版本，都会改变全局校验和。
 - **校验和比对（玩家加入时 & `/reload` 时）**：
-  - 不一致 -> 清空 frame 列表、挂起标记（重载时同时清空点击允许集合），写入新校验和。**普通状态键永不因重载或 `/st reset` 清除**（需手动 `del`）。
+  - 不一致 -> 清空 frame 列表、挂起标记（重载时同时清空点击允许集合），写入新校验和。**普通状态键不会因重载或无参数 `/st reset` 清除**（可使用 `/st reset player|global|all` 或 `/state del` 清除）。
   - 一致 -> 保留进度与挂起标记；玩家断线重连后从上次剩余游戏刻继续（正在显示的那行对白不重发）。
 
 ---
@@ -406,7 +406,7 @@
 - **高频坑点总结**（重写文档时应重点标注）：
   1. 旁白/选项行出现半角 `:` 会被切分为说话人（导致 `[goto script:dialog]` 损坏）。
   2. 对白行内联命令或点击命令中不能出现未转义 `#`。
-  3. `/st reset` 与脚本重载只清对话进度，不清除 `set` 写入的普通状态键。
+  3. 无参数的 `/st reset` 与脚本重载只清对话进度，不清除 `set` 写入的普通状态键（清状态需用 `/st reset player|global|all` 或 `/state del`）。
   4. 任意一个脚本内容变更都会改变全局校验和，清空**所有玩家**的进行中对话进度。
   5. `collision_trigger` 区域内玩家集合在内存，重进/重载区块会重触发 `enter`（务必用状态 + `check` 防重入）。
   6. `st_value` 必须写在同选择器 `st_key` 之后；`st_key`/`st_value` 读不到 frame 变量。

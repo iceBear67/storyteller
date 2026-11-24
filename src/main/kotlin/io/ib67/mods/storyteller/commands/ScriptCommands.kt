@@ -32,7 +32,9 @@ import net.minecraft.commands.CommandResultCallback
 import net.minecraft.commands.CommandSource
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
+import net.minecraft.commands.arguments.EntityArgument
 import net.minecraft.network.chat.Component
+import net.minecraft.server.level.ServerPlayer
 
 class ScriptCommands(
     private val stateManager: StateManager,
@@ -105,7 +107,38 @@ class ScriptCommands(
                         .executes { context ->
                             reset(context)
                             Command.SINGLE_SUCCESS
-                        },
+                        }
+                        .then(
+                            Commands.literal("player")
+                                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                                .executes { context ->
+                                    resetPlayers(context, listOf(context.source.playerOrException))
+                                    Command.SINGLE_SUCCESS
+                                }
+                                .then(
+                                    Commands.argument("targets", EntityArgument.players())
+                                        .executes { context ->
+                                            resetPlayers(context, EntityArgument.getPlayers(context, "targets"))
+                                            Command.SINGLE_SUCCESS
+                                        },
+                                ),
+                        )
+                        .then(
+                            Commands.literal("global")
+                                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                                .executes { context ->
+                                    resetGlobal(context)
+                                    Command.SINGLE_SUCCESS
+                                },
+                        )
+                        .then(
+                            Commands.literal("all")
+                                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                                .executes { context ->
+                                    resetAll(context)
+                                    Command.SINGLE_SUCCESS
+                                },
+                        ),
                 )
                 .then(
                     Commands.literal("try")
@@ -516,6 +549,37 @@ class ScriptCommands(
         val player = context.source.playerOrException
         stateManager.playerState(player).resetDialogState(dialogScripts.scriptsChecksum)
         CommandTokenRegistry.clearAllowed(player.uuid)
+    }
+
+    private fun resetPlayers(
+        context: CommandContext<CommandSourceStack>,
+        targets: Collection<ServerPlayer>,
+    ) {
+        for (player in targets) {
+            stateManager.resetPlayerState(player)
+            CommandTokenRegistry.clearPlayer(player.uuid)
+        }
+        context.source.sendSuccess(
+            { Component.literal("Reset state for ${targets.size} player(s)") },
+            false,
+        )
+    }
+
+    private fun resetGlobal(context: CommandContext<CommandSourceStack>) {
+        stateManager.resetGlobalState()
+        context.source.sendSuccess(
+            { Component.literal("Reset global state") },
+            false,
+        )
+    }
+
+    private fun resetAll(context: CommandContext<CommandSourceStack>) {
+        stateManager.resetAllStates()
+        CommandTokenRegistry.clearAllPlayers()
+        context.source.sendSuccess(
+            { Component.literal("Reset all player and global state") },
+            false,
+        )
     }
 
     private fun requireDialog(ref: DialogRef): DialogRef {

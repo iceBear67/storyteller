@@ -283,7 +283,15 @@
           }
         },
         {
-          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$)|(?<=\\btry\\s))\\s*(st)\\s+(run|give|reset|debug)(?=\\s|;|\\]|\\$|$)",
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$)|(?<=\\btry\\s))\\s*(st)\\s+(reset)(?=\\s|;|\\]|\\$|$)(?:\\s+(player|global|all)(?=\\s|;|\\]|\\$|$))?",
+          "captures": {
+            "1": { "name": "keyword.control.storyteller" },
+            "2": { "name": "keyword.control.storyteller" },
+            "3": { "name": "keyword.other.storyteller" }
+          }
+        },
+        {
+          "match": "(?:(?<=\\[)|(?<=;)|(?<=\\$)|(?<=\\btry\\s))\\s*(st)\\s+(run|give|debug)(?=\\s|;|\\]|\\$|$)",
           "captures": {
             "1": { "name": "keyword.control.storyteller" },
             "2": { "name": "keyword.control.storyteller" }

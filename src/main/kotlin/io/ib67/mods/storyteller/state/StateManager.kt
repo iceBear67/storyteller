@@ -57,6 +57,34 @@ class StateManager(
 
     fun view(player: ServerPlayer): StateView = StateView(playerState(player), globalState)
 
+    internal fun resetPlayerState(player: ServerPlayer) {
+        playerState(player).resetAll(dialogScripts.scriptsChecksum)
+    }
+
+    internal fun resetGlobalState() {
+        globalState.clear()
+    }
+
+    internal fun resetAllStates() {
+        resetGlobalState()
+        val checksum = dialogScripts.scriptsChecksum
+        for (state in playerStates.values) {
+            state.resetAll(checksum)
+        }
+        val playersDir = worldDirectory?.resolve(PLAYER_DIRECTORY) ?: return
+        if (!Files.isDirectory(playersDir)) {
+            return
+        }
+        val activeFiles = playerStates.keys.mapTo(HashSet()) { "$it.nbt" }
+        Files.newDirectoryStream(playersDir, "*.nbt").use { stream ->
+            for (file in stream) {
+                if (file.fileName.toString() !in activeFiles) {
+                    Files.deleteIfExists(file)
+                }
+            }
+        }
+    }
+
     internal fun openWorld(dataDirectory: Path) {
         val root = dataDirectory.resolve(STATE_DIRECTORY)
         Files.createDirectories(root.resolve(PLAYER_DIRECTORY))

@@ -58,6 +58,18 @@ object CommandTokenRegistry {
     }
 
     @Synchronized
+    fun clearPlayer(playerId: UUID) {
+        allowed.remove(playerId)
+        consumed.removeIf { (id, _) -> id == playerId }
+    }
+
+    @Synchronized
+    fun clearAllPlayers() {
+        allowed.clear()
+        consumed.clear()
+    }
+
+    @Synchronized
     fun consume(playerId: UUID, token: String): Boolean {
         val current = snapshot
         if (token !in current.byToken) {

@@ -219,4 +219,44 @@ class CommandTokenRegistryTest {
         assertTrue(CommandTokenRegistry.isAllowed(player, token))
         assertFalse(CommandTokenRegistry.isAllowed(player, "allowed-stale"))
     }
+
+    @Test
+    fun `clearPlayer clears allowed and consumed tokens for one player without clearing the table`() {
+        val call = CommandCall(commands = listOf("clear-one-player"), selector = "@s")
+        val builder = CommandTokenRegistry.builder()
+        val token = builder.register(call)
+        CommandTokenRegistry.install(builder)
+        CommandTokenRegistry.allow(player, token)
+        CommandTokenRegistry.allow(otherPlayer, token)
+        assertTrue(CommandTokenRegistry.consume(player, token))
+        assertTrue(CommandTokenRegistry.consume(otherPlayer, token))
+
+        CommandTokenRegistry.clearPlayer(player)
+
+        assertEquals(call, CommandTokenRegistry.commandFor(token))
+        assertFalse(CommandTokenRegistry.isAllowed(player, token))
+        assertTrue(CommandTokenRegistry.isAllowed(otherPlayer, token))
+        assertTrue(CommandTokenRegistry.consume(player, token))
+        assertFalse(CommandTokenRegistry.consume(otherPlayer, token))
+    }
+
+    @Test
+    fun `clearAllPlayers clears allowed and consumed tokens for all players without clearing the table`() {
+        val call = CommandCall(commands = listOf("clear-all-players"), selector = "@s")
+        val builder = CommandTokenRegistry.builder()
+        val token = builder.register(call)
+        CommandTokenRegistry.install(builder)
+        CommandTokenRegistry.allow(player, token)
+        CommandTokenRegistry.allow(otherPlayer, token)
+        assertTrue(CommandTokenRegistry.consume(player, token))
+        assertTrue(CommandTokenRegistry.consume(otherPlayer, token))
+
+        CommandTokenRegistry.clearAllPlayers()
+
+        assertEquals(call, CommandTokenRegistry.commandFor(token))
+        assertFalse(CommandTokenRegistry.isAllowed(player, token))
+        assertFalse(CommandTokenRegistry.isAllowed(otherPlayer, token))
+        assertTrue(CommandTokenRegistry.consume(player, token))
+        assertTrue(CommandTokenRegistry.consume(otherPlayer, token))
+    }
 }

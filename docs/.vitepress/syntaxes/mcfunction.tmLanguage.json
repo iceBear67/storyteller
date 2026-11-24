@@ -17,7 +17,7 @@
     "storyteller-command": {
       "patterns": [
         {
-          "match": "(?:^\\s*(/)?|(?<=\\brun\\s)|(?<=\\btry\\s))(st)\\s+(expect|check|goto|return|reset|run_action|run|give|debug|try)(?=\\s|$)(?:\\s+(all|suspend|trace|dump)(?=\\s|$)(?:\\s+(global|frame)(?=\\s|$))?)?",
+          "match": "(?:^\\s*(/)?|(?<=\\brun\\s)|(?<=\\btry\\s))(st)\\s+(expect|check|goto|return|reset|run_action|run|give|debug|try)(?=\\s|$)(?:\\s+(player|global|all|suspend|trace|dump)(?=\\s|$)(?:\\s+(global|frame)(?=\\s|$))?)?",
           "captures": {
             "1": { "name": "punctuation.definition.command.mcfunction" },
             "2": { "name": "keyword.control.storyteller.mcfunction" },

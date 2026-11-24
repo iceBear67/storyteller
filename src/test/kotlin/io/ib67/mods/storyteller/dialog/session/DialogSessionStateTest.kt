@@ -1,8 +1,10 @@
 package io.ib67.mods.storyteller.dialog.session
 
 import io.ib67.mods.storyteller.state.PlayerState
+import io.ib67.mods.storyteller.util.TypedKey
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -56,6 +58,24 @@ class DialogSessionStateTest {
         state.resetDialogState("same")
         assertTrue(state.dialogFrames.isEmpty())
         assertEquals("same", state.dialogScriptChecksum)
+    }
+
+    @Test
+    fun `resetAll clears ordinary state keys frames and suspension`() {
+        val questKey = TypedKey.of<Int>("quest")
+        val state = PlayerState().apply {
+            this[questKey] = 3
+            dialogScriptChecksum = "same"
+            pushFrame(frame())
+            markSuspended()
+            markClean()
+        }
+        state.resetAll("same")
+        assertNull(state[questKey])
+        assertTrue(state.dialogFrames.isEmpty())
+        assertFalse(state.isSuspended)
+        assertEquals("same", state.dialogScriptChecksum)
+        assertTrue(state.dirty)
     }
 
     private fun frame(): DialogFrame =

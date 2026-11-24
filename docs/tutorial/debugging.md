@@ -49,7 +49,7 @@
 - **`Dialog is not allowed by the current frame`**：当前对话执行过 `expect`，而点击的 `goto` 目标不在允许列表内。
 
 ### `/st reset` 之后任务进度还在
-`/st reset` 只清空**正在进行的对话、挂起标记和点击权限**，不会删除 `set`/`add` 写入的普通状态键。测试时想重跑任务，请手动 `/state del <键名>`。
+无参数的 `/st reset` 只清空**正在进行的对话、挂起标记和点击权限**，不会删除 `set`/`add` 写入的普通状态键。测试时想直接重跑任务或清空存档状态，可使用 `/st reset player`（清空当前或指定玩家的全部状态）、`/st reset global`（清空全局状态）或 `/st reset all`（清空全局及所有玩家状态），也可手动 `/state del <键名>`。
 
 ### `collision_trigger` 重进存档后重复触发
 区域内玩家名单仅存内存，重连或重载区块时会再次触发 `enter`。只触发一次的入口请在 `enter` 开头加上 `check !visited_xxx; set visited_xxx true; ...`。

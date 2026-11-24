@@ -54,6 +54,11 @@ class PlayerState(
         }
     }
 
+    internal fun resetAll(checksum: String) {
+        clear()
+        resetDialogState(checksum)
+    }
+
     internal fun pushFrame(frame: DialogFrame) {
         setFrames(dialogFrames + frame)
     }

@@ -6,8 +6,8 @@
 
 | 权限等级 | 命令 |
 | --- | --- |
-| 管理员（等级 2） | `/st expect`、`/st goto`、`/st check`、`/st try`、`/st run`、`/st give`、`/st debug`（全部子命令）、`/state set`、`/state del`、`/state add`、`/state sub` |
-| 所有玩家（等级 0） | `/st return`、`/st reset`、`/st run_action`、`/state get`、`/state size` |
+| 管理员（等级 2） | `/st expect`、`/st goto`、`/st check`、`/st try`、`/st run`、`/st give`、`/st debug`（全部子命令）、`/st reset player`、`/st reset global`、`/st reset all`、`/state set`、`/state del`、`/state add`、`/state sub` |
+| 所有玩家（等级 0） | `/st return`、`/st reset`（无参数）、`/st run_action`、`/state get`、`/state size` |
 
 ## `/st` 流程与工具命令
 
@@ -17,7 +17,7 @@
 | `check` | `/st check <表达式>` | 以 `Boolean(expr)` 求值；假值或异常均以标准命令失败结束（在命令序列中会终止后续命令）。 |
 | `goto` | `/st goto <对话引用>` | 压入目标对话 frame；当前无活动对话时必须写全 `脚本ID:对话名称`。 |
 | `return` | `/st return [all]` | 弹出当前顶层 frame；加 `all` 清空全部 frame 与点击允许集合。 |
-| `reset` | `/st reset` | 清空执行者的 frame 列表、挂起标记与点击允许集合，并写入当前脚本校验和。**不清除普通状态键**。 |
+| `reset` | `/st reset [player [<玩家选择器>]\|global\|all]` | 无参数时仅清空执行者的 frame 列表、挂起标记与点击允许集合并写入当前脚本校验和（保留普通状态键）；`player` 清空目标玩家（默认执行者）的全部玩家状态、对话状态与令牌记录；`global` 清空全局状态；`all` 清空全局状态、所有玩家状态（含离线玩家存档）与全部玩家令牌记录。 |
 | `try` | `/st try <命令>` | 同步执行任意命令（支持 `st`/`state` 裸名补前缀），屏蔽其解析错误、运行期失败与红字错误反馈并固定返回成功；成功时的正常输出保留。 |
 | `run_action` | `/st run_action <token>` | 客户端点击对白文本时的内部执行入口。 |
 | `run` | `/st run <ns>:<fn> [<NBT>]` | 同步运行数据包 JS 脚本函数，详见[脚本函数](/reference/script-functions)。 |

@@ -221,14 +221,20 @@ val dialog = checkNotNull(dialogScripts.get(frame.scriptId)?.resolve(frame.dialo
 
 ## `/st reset`
 
-`/st reset` 是注册在 Minecraft 命令系统里的命令，作用于执行命令的玩家：
+无参数的 `/st reset` 是注册在 Minecraft 命令系统里的命令，作用于执行命令的玩家：
 
 - 清空该玩家的 frame 列表。
 - 清除该玩家的 `dialogSuspended` 挂起标记。
 - 清空该玩家在 `CommandTokenRegistry` 里的允许集合。
 - 把该玩家状态里的校验和写成当前脚本的校验和。
 
-`/st reset` 与其它 `/st` 命令在同一棵命令树里注册，但不参与脚本命令的裸名映射。玩家可以用它主动结束当前对话并回到干净状态。
+需要清理普通状态键时，可使用要求管理员权限的子命令：
+
+- `/st reset player [<玩家选择器>]`：清空目标玩家（默认执行者）的全部 `PlayerState`（含普通状态键、frame 列表与挂起标记）、写入当前脚本校验和，并清空该玩家在 `CommandTokenRegistry` 中的允许集合与已用记录。
+- `/st reset global`：清空全局状态 `globalState`。
+- `/st reset all`：清空全局状态、所有在线玩家的 `PlayerState`（写入当前脚本校验和）、磁盘上的离线玩家 `.nbt` 存档，以及 `CommandTokenRegistry` 中全部玩家的允许集合与已用记录（保留当前脚本的命令令牌映射表）。
+
+`/st reset` 与其它 `/st` 命令在同一棵命令树里注册，但不参与脚本命令的裸名映射。玩家可以用无参数形式主动结束当前对话并回到干净状态。
 
 ## 边缘情况清单
 

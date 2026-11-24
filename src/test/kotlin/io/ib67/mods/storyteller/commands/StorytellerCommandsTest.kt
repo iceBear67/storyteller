@@ -3,6 +3,8 @@ package io.ib67.mods.storyteller.commands
 import com.mojang.brigadier.CommandDispatcher
 import com.mojang.brigadier.exceptions.CommandSyntaxException
 import io.ib67.mods.storyteller.DebugToggleEvent
+import io.ib67.mods.storyteller.dialog.CommandCall
+import io.ib67.mods.storyteller.dialog.CommandTokenRegistry
 import io.ib67.mods.storyteller.dialog.DialogScriptRegistry
 import io.ib67.mods.storyteller.dialog.runner.CommandExecutor
 import io.ib67.mods.storyteller.dialog.runner.ScriptConditionEvaluator
@@ -16,6 +18,7 @@ import io.ib67.mods.storyteller.util.TypedKey
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.Optional
+import java.util.UUID
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import io.ib67.mods.storyteller.event.publishFabric
 import net.minecraft.ChatFormatting
@@ -123,6 +126,57 @@ class StorytellerCommandsTest {
         assertFalse("debug" in nodes("st debug"))
         assertFalse("run" in nodes("st run foo"))
         assertFalse("try" in nodes("st try state get global k"))
+        assertFalse("player" in nodes("st reset player"))
+        assertFalse("global" in nodes("st reset global"))
+        assertFalse("all" in nodes("st reset all"))
+    }
+
+    @Test
+    fun `st reset subcommands parse under admin permission`() {
+        val dispatcher = dispatcher(DebugToggleEvent())
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        fun nodes(command: String): Set<String> =
+            dispatcher.parse(command, source).context.nodes.map { it.node.name }.toSet()
+        assertTrue("player" in nodes("st reset player"))
+        assertTrue("targets" in nodes("st reset player @a"))
+        assertTrue("global" in nodes("st reset global"))
+        assertTrue("all" in nodes("st reset all"))
+    }
+
+    @Test
+    fun `st reset global clears global state`() {
+        val state = createStateManager()
+        val dispatcher = dispatcher(DebugToggleEvent(), state)
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        dispatcher.execute("state set global chapter 3", source)
+        dispatcher.execute("state set global dialogIntervalTicks 5", source)
+
+        assertEquals(1, dispatcher.execute("st reset global", source))
+
+        assertTrue(state.globalState.isEmpty())
+        assertTrue(state.globalState.dirty)
+    }
+
+    @Test
+    fun `st reset all clears global state and player token records`() {
+        val state = createStateManager()
+        val dispatcher = dispatcher(DebugToggleEvent(), state)
+        val source = Commands.createCompilationContext(LevelBasedPermissionSet.OWNER)
+        val playerId = UUID.fromString("00000000-0000-0000-0000-000000000021")
+        val call = CommandCall(commands = listOf("say hi"), selector = "@s")
+        val builder = CommandTokenRegistry.builder()
+        val token = builder.register(call)
+        CommandTokenRegistry.install(builder)
+        CommandTokenRegistry.allow(playerId, token)
+        assertTrue(CommandTokenRegistry.consume(playerId, token))
+        dispatcher.execute("state set global chapter 9", source)
+
+        assertEquals(1, dispatcher.execute("st reset all", source))
+
+        assertTrue(state.globalState.isEmpty())
+        assertEquals(call, CommandTokenRegistry.commandFor(token))
+        assertFalse(CommandTokenRegistry.isAllowed(playerId, token))
+        assertTrue(CommandTokenRegistry.consume(playerId, token))
     }
 
     @Test
