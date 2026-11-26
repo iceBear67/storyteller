@@ -1,0 +1,132 @@
+name: Publish Toolchain
+
+on:
+  push:
+    tags:
+      - "toolchain-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-stc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: toolchain/stc/go.mod
+          cache-dependency-path: toolchain/stc/go.sum
+
+      - name: Test stc
+        working-directory: toolchain/stc
+        run: go test ./...
+
+      - name: Cross-compile stc
+        working-directory: toolchain/stc
+        run: |
+          mkdir -p ../../dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            ext=""
+            if [ "$os" = "windows" ]; then
+              ext=".exe"
+            fi
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o "../../dist/stc-${os}-${arch}${ext}" .
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stc-binaries
+          path: dist/stc-*
+
+  package-vscode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: toolchain/vscode-ext/package-lock.json
+
+      - name: Install dependencies
+        working-directory: toolchain/vscode-ext
+        run: npm ci
+
+      - name: Check and test extension
+        working-directory: toolchain/vscode-ext
+        run: |
+          npm run check
+          npm test
+
+      - name: Verify extension version matches tag
+        if: startsWith(github.ref, 'refs/tags/toolchain-v')
+        working-directory: toolchain/vscode-ext
+        run: |
+          tag_version="${GITHUB_REF_NAME#toolchain-v}"
+          pkg_version="$(node -p "require('./package.json').version")"
+          if [ "$tag_version" != "$pkg_version" ]; then
+            echo "Tag version ($tag_version) does not match package.json version ($pkg_version)" >&2
+            exit 1
+          fi
+
+      - name: Package VSIX
+        working-directory: toolchain/vscode-ext
+        run: |
+          mkdir -p ../../dist
+          cp ../../LICENSE.txt ./LICENSE
+          npx --yes @vscode/vsce package --out ../../dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vscode-extension
+          path: dist/*.vsix
+
+  publish:
+    needs:
+      - build-stc
+      - package-vscode
+    if: startsWith(github.ref, 'refs/tags/toolchain-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*"
+          merge-multiple: true
+          path: dist
+
+      - name: Generate SHA-256 checksums
+        working-directory: dist
+        run: sha256sum stc-* *.vsix > checksums.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+
+      - name: Setup Node.js for marketplace publishing
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Publish to VS Code Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [ -n "$VSCE_PAT" ]; then
+            npx --yes @vscode/vsce publish --packagePath dist/*.vsix -p "$VSCE_PAT"
+          fi
+
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -n "$OVSX_PAT" ]; then
+            npx --yes ovsx publish dist/*.vsix -p "$OVSX_PAT"
+          fi

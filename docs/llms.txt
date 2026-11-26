@@ -389,7 +389,7 @@
 - `stc lsp`：stdio 语言服务器（向上找 `stc.json`，找不到则按 `data/<ns>/dialog/` 推断）。提供语义高亮、全量诊断（含状态键字符集 `[A-Za-z0-9_.-+]` 检查；选择器仅查类型与括号配对，不查参数）、跳转定义、子对话重命名（默认对话需重命名文件；跨文件重命名目标多命名空间冲突时拒绝）、`storyteller.stateSymbols` 查询命令。
 
 ### 12.3 VS Code 扩展
-- 识别 `data/*/dialog/*.txt`；通过 `storyteller.stcPath` 定位 `stc`（留空查 `PATH`，相对路径含分隔符按首工作区解析，改设置自动重启 LSP）；注册 `stc fmt -` 格式化与 `storyteller.watch` 任务（缺 `outputWorldDir` 弹出 `Select World` 调用 `Storyteller: Select Minecraft World`）。
+- 识别 `data/*/dialog/*.txt`；通过 `storyteller.stcPath` 定位 `stc`（留空依次查 `PATH` -> 扩展全局存储受管二进制 -> `storyteller.autoDownloadStc` 默认 `true` 时自动从 GitHub Releases 下载并校验 `checksums.txt` SHA-256；相对路径含分隔符按首工作区解析；支持 `Storyteller: Download / Update stc Toolchain` 手动下载更新；改设置或更新后自动重启 LSP）；注册 `stc fmt -` 格式化与 `storyteller.watch` 任务（缺 `outputWorldDir` 弹出 `Select World` 调用 `Storyteller: Select Minecraft World`）。
 - **条件表达式类型支持**：仅限动作行开头 `(expr)`（`check` 与 `st_predicate` 不支持）。通过虚拟 JS 文档交给内置 TS 语言服务，从工作区 `set`/`add`/`sub`/`del` 推断状态键类型（`get`/`size` 与纯脚本函数写入的键不收集），固定提供 6 个 frame 变量。
 
 ---

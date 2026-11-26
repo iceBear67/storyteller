@@ -2,6 +2,7 @@ const { spawn } = require("child_process");
 const vscode = require("vscode");
 const { LanguageClient, State, TransportKind } = require("vscode-languageclient/node");
 const { resolveStc } = require("./stcPath");
+const { ToolchainManager } = require("./toolchain");
 const { ConditionFeatures } = require("./conditions");
 const { createWorldBroadcastListener, writeWorldDeployment } = require("./broadcast");
 const { WatchTaskProvider, TASK_TYPE } = require("./watch");
@@ -9,11 +10,16 @@ const { WatchTaskProvider, TASK_TYPE } = require("./watch");
 let client;
 let outputChannel;
 let conditionFeatures;
+let toolchainManager;
 let restartChain = Promise.resolve();
 let worlds;
 
 async function activate(context) {
   outputChannel = vscode.window.createOutputChannel("Storyteller", { log: true });
+  toolchainManager = new ToolchainManager({
+    storageDir: context.globalStorageUri.fsPath,
+    log: (message) => outputChannel.appendLine(message),
+  });
   conditionFeatures = new ConditionFeatures(
     () => (client && client.state === State.Running ? client : undefined),
     outputChannel,
@@ -32,14 +38,15 @@ async function activate(context) {
     conditionFeatures,
     { dispose: () => worldBroadcast.close() },
     vscode.commands.registerCommand("storyteller.selectWorld", selectWorld),
+    vscode.commands.registerCommand("storyteller.downloadStc", downloadToolchain),
     vscode.languages.registerDocumentFormattingEditProvider(
       { language: "storyteller-dialog" },
-      new StorytellerFormatProvider(outputChannel),
+      new StorytellerFormatProvider(outputChannel, resolveExecutable),
     ),
     vscode.tasks.registerTaskProvider(
       TASK_TYPE,
       new WatchTaskProvider({
-        resolveStc,
+        resolveStc: resolveExecutable,
         outputChannel,
         selectWorld,
       }),
@@ -62,6 +69,67 @@ async function activate(context) {
   );
 
   await startClient();
+}
+
+function downloadStcWithProgress() {
+  return vscode.window.withProgress(
+    {
+      location: vscode.ProgressLocation.Notification,
+      title: "Storyteller: Downloading stc toolchain",
+      cancellable: true,
+    },
+    async (progress, token) => {
+      const controller = new AbortController();
+      const cancellation = token.onCancellationRequested(() => controller.abort());
+      try {
+        return await toolchainManager.downloadLatest({
+          signal: controller.signal,
+          onProgress: (message, increment) => {
+            progress.report({ message, increment });
+          },
+        });
+      } finally {
+        cancellation.dispose();
+      }
+    },
+  );
+}
+
+function resolveExecutable() {
+  return resolveStc({
+    toolchainManager,
+    downloadStc: downloadStcWithProgress,
+  });
+}
+
+async function downloadToolchain() {
+  let result;
+  try {
+    result = await downloadStcWithProgress();
+  } catch (error) {
+    if (error && error.name === "AbortError") {
+      outputChannel.appendLine("stc toolchain download cancelled");
+      return;
+    }
+    const message = `failed to download stc toolchain: ${error.message ?? error}`;
+    outputChannel.appendLine(message);
+    vscode.window.showErrorMessage(`Storyteller: ${message}`);
+    return;
+  }
+  if (result.alreadyInstalled) {
+    vscode.window.showInformationMessage(`Storyteller: stc ${result.tag} is already up to date.`);
+  } else {
+    vscode.window.showInformationMessage(`Storyteller: installed stc ${result.tag}.`);
+  }
+  const configured = vscode.workspace.getConfiguration("storyteller").get("stcPath", "").trim();
+  if (configured === "") {
+    restartChain = restartChain
+      .then(() => restartClient())
+      .catch((error) => {
+        reportError(`language server restart failed: ${error.message ?? error}`);
+      });
+    await restartChain;
+  }
 }
 
 async function selectWorld(targetFolder) {
@@ -107,9 +175,13 @@ async function selectWorld(targetFolder) {
 async function startClient() {
   let executable;
   try {
-    executable = resolveStc();
+    executable = await resolveExecutable();
   } catch (error) {
-    reportError(error.message);
+    if (error && error.name === "AbortError") {
+      outputChannel.appendLine("stc toolchain download cancelled");
+      return;
+    }
+    reportError(error.message ?? String(error));
     return;
   }
   outputChannel.appendLine(`stc executable: ${executable}`);
@@ -159,24 +231,30 @@ async function restartClient() {
 
 function reportError(message) {
   outputChannel.appendLine(message);
-  const action = "Open Settings";
-  vscode.window.showErrorMessage(`Storyteller: ${message}`, action).then((selection) => {
-    if (selection === action) {
-      vscode.commands.executeCommand("workbench.action.openSettings", "storyteller.stcPath");
-    }
-  });
+  const downloadAction = "Download stc";
+  const settingsAction = "Open Settings";
+  vscode.window
+    .showErrorMessage(`Storyteller: ${message}`, downloadAction, settingsAction)
+    .then((selection) => {
+      if (selection === downloadAction) {
+        vscode.commands.executeCommand("storyteller.downloadStc");
+      } else if (selection === settingsAction) {
+        vscode.commands.executeCommand("workbench.action.openSettings", "storyteller.stcPath");
+      }
+    });
 }
 
 class StorytellerFormatProvider {
-  constructor(output) {
+  constructor(output, resolve) {
     this.output = output;
+    this.resolve = resolve;
   }
 
   async provideDocumentFormattingEdits(document, _options, token) {
     const text = document.getText();
     let executable;
     try {
-      executable = resolveStc();
+      executable = await this.resolve();
     } catch (error) {
       this.report(error.message ?? String(error));
       return undefined;

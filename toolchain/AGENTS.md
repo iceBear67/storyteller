@@ -89,7 +89,9 @@ pass 实现 `datapack.Pass`，`Apply` 接收 `*datapack.Pack`，可以读取、�
 
 ## VS Code 扩展
 
-扩展在 `vscode-ext/`，通过设置 `storyteller.stcPath` 或 `PATH` 查找 `stc`，设置变化后自动重启语言服务器。
+扩展在 `vscode-ext/`，按以下顺序定位 `stc`：若设置了 `storyteller.stcPath` 则按配置解析；留空时先查找系统 `PATH`，未找到则检查扩展全局存储目录（`globalStorageUri/toolchain/`）中已安装的受管二进制；仍缺失且 `storyteller.autoDownloadStc`（默认 `true`）开启时，自动从 `iceBear67/storyteller` 的 GitHub Releases 下载对应平台的 `stc` 二进制并校验 `checksums.txt` 的 SHA-256 后安装。命令 `storyteller.downloadStc` 可手动下载或更新受管二进制；`storyteller.stcPath` 变化或受管二进制更新后自动重启语言服务器。
+
+`.github/workflows/publish-toolchain.yml` 在推送 `toolchain-v*` 标签时运行 `stc` 测试与 6 平台交叉编译（`linux`/`darwin`/`windows` × `amd64`/`arm64`）、扩展检查测试与 `.vsix` 打包，生成 `checksums.txt` 并发布到 GitHub Releases（配置 `VSCE_PAT` / `OVSX_PAT` 时同步发布到 VS Code Marketplace / Open VSX）。
 
 扩展向 VS Code 任务系统注册 `storyteller.watch` 任务，在工作区文件夹中运行 `stc build --watch`；`build.watch.outputWorldDir` 未配置时弹出警告通知，通知中的 `Select World` 动作调用世界选择命令。世界选择命令从 Storyteller 调试广播中选择本地世界，只列出最近 10 秒内收到的广播，按接收时间倒序排列；没有可用广播时提示开启 `/st debug`。选中的相对路径写入该工作区的 `.stc/overrides.json`。
 

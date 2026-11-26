@@ -63,12 +63,15 @@ class WatchTerminal {
     return this.closeEmitter.event;
   }
 
-  open() {
+  async open() {
     let executable;
     try {
-      executable = this.dependencies.resolveStc();
+      executable = await this.dependencies.resolveStc();
     } catch (error) {
       this.fail(`cannot resolve the stc executable: ${error.message ?? error}`);
+      return;
+    }
+    if (this.closed) {
       return;
     }
     let config;

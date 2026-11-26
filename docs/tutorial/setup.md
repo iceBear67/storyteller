@@ -20,8 +20,8 @@ Storyteller 推荐搭配 **[VS Code](https://code.visualstudio.com/)** 使用：
 
 无需手动下载命令行工具——**当扩展发现缺少配套的 `stc` 构建工具时，会自动帮你下载与管理**。打开对话脚本即可获得语法高亮、实时查错、跳转与自动同步功能。
 
-::: details 进阶说明：手动指定 `stc` 或在终端直接使用
-如需使用自己安装的 `stc`，可在 VS Code 设置中填写 `storyteller.stcPath`（留空时由扩展自动管理或查找系统 `PATH`）。习惯命令行的作者也可以直接在终端运行 `stc lint`、`stc build --watch` 或 `stc fmt`，详见[stc 与配置](/toolchain/stc)。
+::: details 进阶说明：手动指定或更新 `stc`
+如需使用自己安装的 `stc`，可在 VS Code 设置中填写 `storyteller.stcPath`（留空时扩展会先查找系统 `PATH`，找不到再自动从 GitHub Releases 下载并校验 SHA-256）。离线环境可将 `storyteller.autoDownloadStc` 设为 `false`，随时通过命令面板的 `Storyteller: Download / Update stc Toolchain` 手动更新。习惯命令行的作者也可以直接在终端运行 `stc lint`、`stc build --watch` 或 `stc fmt`，详见[stc 与配置](/toolchain/stc)。
 :::
 
 ## 创建工程目录

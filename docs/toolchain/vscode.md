@@ -8,9 +8,10 @@ Storyteller VS Code 扩展为对话脚本提供开箱即用的 IDE 体验，并�
 
 - **自动识别**：自动将 `data/*/dialog/*.txt` 识别为 `storyteller-dialog` 语言。
 - **`stc` 查找与自动管理**：
-  - 当设置 `storyteller.stcPath` 留空时，扩展在检测到缺少 `stc` 时会自动管理，或从系统 `PATH` 中查找；
+  - 当设置 `storyteller.stcPath` 留空时，扩展依次从系统 `PATH`、扩展全局存储目录的受管二进制查找 `stc`；若均不存在且 `storyteller.autoDownloadStc`（默认 `true`）开启，会自动从 GitHub Releases 下载对应平台的 `stc` 二进制并校验 `checksums.txt` 中的 SHA-256 摘要后安装；
+  - 可在命令面板运行 **`Storyteller: Download / Update stc Toolchain`** 手动下载或更新受管二进制；
   - 若需要指定自定义二进制路径，可在设置中填写 `storyteller.stcPath`（含路径分隔符的相对路径按首个工作区文件夹解析）；
-  - 修改 `storyteller.stcPath` 后，扩展会自动重启底层语言服务器。
+  - 修改 `storyteller.stcPath` 或更新受管二进制后，扩展会自动重启语言服务器。
 
 ## 核心编辑功能
 

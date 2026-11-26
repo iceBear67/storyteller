@@ -3,14 +3,25 @@ const path = require("path");
 const vscode = require("vscode");
 const which = require("which");
 
-function resolveStc() {
-  const configured = vscode.workspace.getConfiguration("storyteller").get("stcPath", "").trim();
+async function resolveStc(options = {}) {
+  const config = vscode.workspace.getConfiguration("storyteller");
+  const configured = config.get("stcPath", "").trim();
   if (configured === "") {
     const found = which.sync("stc", { nothrow: true });
-    if (!found) {
-      throw new Error('cannot find stc; set "storyteller.stcPath" or add stc to PATH');
+    if (found) {
+      return requireExecutable(found);
     }
-    return requireExecutable(found);
+    const installed = options.toolchainManager?.getInstalledPath();
+    if (installed) {
+      return requireExecutable(installed);
+    }
+    if (options.downloadStc && config.get("autoDownloadStc", true)) {
+      const downloaded = await options.downloadStc();
+      return requireExecutable(downloaded.binaryPath);
+    }
+    throw new Error(
+      'cannot find stc; set "storyteller.stcPath", add stc to PATH, or run "Storyteller: Download / Update stc Toolchain"',
+    );
   }
   let candidate = configured;
   if (!path.isAbsolute(candidate)) {

@@ -4,6 +4,11 @@
   "description": "Language support for Storyteller dialog scripts",
   "publisher": "iceBear67",
   "version": "0.2.0",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/iceBear67/storyteller.git"
+  },
   "private": true,
   "categories": [
     "Programming Languages"
@@ -21,6 +26,10 @@
       {
         "command": "storyteller.selectWorld",
         "title": "Storyteller: Select Minecraft World"
+      },
+      {
+        "command": "storyteller.downloadStc",
+        "title": "Storyteller: Download / Update stc Toolchain"
       }
     ],
     "taskDefinitions": [
@@ -85,7 +94,13 @@
           "type": "string",
           "default": "",
           "scope": "window",
-          "markdownDescription": "Path to the `stc` executable. A relative path is resolved against the first workspace folder, and a bare command name is searched on `PATH`. When empty, `stc` is searched on `PATH`."
+          "markdownDescription": "Path to the `stc` executable. A relative path is resolved against the first workspace folder, and a bare command name is searched on `PATH`. When empty, `stc` is searched on `PATH`, then resolved from the extension-managed toolchain (downloaded automatically from GitHub Releases when `storyteller.autoDownloadStc` is enabled)."
+        },
+        "storyteller.autoDownloadStc": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "markdownDescription": "Automatically download the `stc` binary from GitHub Releases into the extension's global storage when `storyteller.stcPath` is empty and `stc` is not found on `PATH`."
         },
         "storyteller.editor.lintCondition": {
           "type": "boolean",
@@ -97,8 +112,8 @@
     }
   },
   "scripts": {
-    "check": "node --check extension.js && node --check stcPath.js && node --check conditions.js && node --check config.js && node --check broadcast.js && node --check watch.js",
-    "test": "node --test config.test.js broadcast.test.js"
+    "check": "node --check extension.js && node --check stcPath.js && node --check toolchain.js && node --check conditions.js && node --check config.js && node --check broadcast.js && node --check watch.js",
+    "test": "node --test config.test.js broadcast.test.js toolchain.test.js"
   },
   "dependencies": {
     "which": "^5.0.0",

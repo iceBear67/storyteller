@@ -20,12 +20,14 @@ Condition expressions use the built-in TypeScript and JavaScript language servic
 
 `storyteller.stcPath` sets the `stc` executable:
 
-- Empty: search `PATH` for `stc`.
+- Empty: search `PATH` for `stc`, then use the extension-managed binary in VS Code global storage; if none is installed and `storyteller.autoDownloadStc` is enabled, download the latest release binary from GitHub Releases and verify its SHA-256 checksum against `checksums.txt`.
 - Absolute path: use it directly.
 - Path with a separator: resolve it against the first workspace folder.
 - Command name without a separator: search `PATH` for that name.
 
-The setting applies without reloading the window; changing it restarts the language server.
+`storyteller.autoDownloadStc` (default `true`) controls whether the extension automatically downloads `stc` from GitHub Releases when `storyteller.stcPath` is empty and `stc` is not on `PATH`. Run `Storyteller: Download / Update stc Toolchain` (`storyteller.downloadStc`) from the command palette to download or update the managed binary manually.
+
+The setting applies without reloading the window; changing `storyteller.stcPath` or updating the managed binary restarts the language server.
 
 `editor.lintCondition` in the workspace `stc.json` or `.stc/overrides.json` controls the JavaScript diagnostics for condition expressions. The same value can be set in VS Code as `storyteller.editor.lintCondition` (Storyteller › Editor › Lint Condition). Precedence: workspace folder setting, then workspace setting, then the project config, then the user setting; the default is `true`. `false` disables the diagnostics while completion and hover remain available. The extension walks up from the edited script to the nearest `stc.json`, reads `stc.json` first, then applies matching keys from `.stc/overrides.json`.
 
