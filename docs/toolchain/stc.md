@@ -70,7 +70,7 @@ stc lint [--data <目录>] [工作区]
 ```
 
 检查工作区内全部对话脚本：
-- 校验工作区 `pack.mcmeta` 的必需字段；
+- 校验工作区 `pack.json` 的必需字段与可选顶层对象类型；
 - 检查 `<数据包目录>/<命名空间>/dialog/**/*.txt` 的语法与单文件规则；
 - 检测跨命名空间的重复脚本 ID 冲突；
 - 校验 `goto` 与 `expect` 的跨文件对话引用：
@@ -91,7 +91,7 @@ stc build [--assets <目录>] [--data <目录>] [--world <存档目录>] [--watc
 - **`--assets` / `--data`**：临时覆盖源目录（相对当前工作目录解析，优先级高于 `stc.json`；`--watch` 会监听覆盖后的目录）。两个源目录必须存在且为目录。
 - **默认输出**：打包生成 `build/assets.zip` 与 `build/data.zip`（源文件保留原修改时间与权限，管线新增文件使用 `0644` 权限与构建时刻）。
 - **`--world <存档目录>`**：以目录形式部署到 `<存档>/datapacks/<工作区名>/` 与 `<MC根目录>/resourcepacks/<工作区名>/`（存档父目录必须为 `saves`）。
-- **`--watch`**：首次构建后持续监听 `pack.mcmeta`、`stc.json`、`.stc/overrides.json` 及源目录改动，停止变动 **200ms** 后自动重新读取配置并重建；重建失败仅打印日志，不中断监听。未传 `--world` 时自动读取 `build.watch.outputWorldDir`（仍未配置则继续输出 zip）。
+- **`--watch`**：首次构建后持续监听 `pack.json`、`stc.json`、`.stc/overrides.json` 及源目录改动，停止变动 **200ms** 后自动重新读取配置并重建；重建失败仅打印日志，不中断监听。未传 `--world` 时自动读取 `build.watch.outputWorldDir`（仍未配置则继续输出 zip）。
 
 #### 内置处理管线顺序
 
@@ -108,7 +108,7 @@ stc fmt [路径|-]
 
 格式化对话脚本（仅调整空白与换行，不改动语义，容忍存在语法错误的文件）：
 
-- 传入**文件或目录**：若目标目录含 `pack.mcmeta` 则按工作区读取 `pack.dataDirectory`（`pack.mcmeta` 无效时失败）；不含 `pack.mcmeta` 时直接格式化该目录下的 `.txt` 文件。
+- 传入**文件或目录**：若目标目录含 `pack.json` 则按工作区读取 `pack.dataDirectory`（`pack.json` 无效时失败）；不含 `pack.json` 时直接格式化该目录下的 `.txt` 文件。
 - 传入 **`-`**：从 `stdin` 读取并向 `stdout` 输出格式化结果（VS Code 扩展使用此模式）。
 - **格式化规则**：说话人冒号前无空格后保留 1 个空格、条件 `)` 后保留 1 个空格、分界线前保留空行、对白与命令动作之间保留空行、`#` 注释符后保留空格、去除行首尾多余空白、统一 LF 换行并确保文件末尾换行。
 

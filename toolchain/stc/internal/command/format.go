@@ -39,7 +39,7 @@ func newFormatCommand() *cobra.Command {
 			}
 			if info.IsDir() {
 				root := target
-				marker := filepath.Join(target, "pack.mcmeta")
+				marker := filepath.Join(target, "pack.json")
 				markerInfo, markerErr := os.Stat(marker)
 				if markerErr != nil && !errors.Is(markerErr, fs.ErrNotExist) {
 					return markerErr

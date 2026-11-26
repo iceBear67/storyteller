@@ -6,7 +6,7 @@ Storyteller 工具链（`stc` 与 VS Code 扩展）将资源包和数据包统�
 
 ```text
 my-rpg/
-├── pack.mcmeta                       # 必填：同时描述资源包与数据包元数据
+├── pack.json                         # 必填：同时描述资源包与数据包元数据
 ├── stc.json                          # 可选：团队共享的工作区配置（建议纳入 Git）
 ├── .stc/
 │   └── overrides.json                # 可选：本机覆盖配置（切勿纳入 Git）
@@ -32,9 +32,9 @@ my-rpg/
         └── loot_table/               # 战利品表（支持 #<自定义物品ID> 改写）
 ```
 
-## 工作区专用 `pack.mcmeta`
+## 工作区专用 `pack.json`
 
-与原版单包 `pack.mcmeta` 不同，`stc` 工作区根目录的 `pack.mcmeta` 必须同时包含 `pack.description`、`pack.resourcepack` 与 `pack.datapack` 三个字段，且后两者必须是非空对象：
+`stc` 工作区根目录使用 `pack.json` 作为清单文件，其中 `pack.description`、`pack.resourcepack` 与 `pack.datapack` 为必填字段，且后两者必须是非空对象：
 
 ```json
 {
@@ -52,11 +52,11 @@ my-rpg/
 }
 ```
 
-构建时，`stc build` 会自动将它拆分成两份标准的 Minecraft `pack.mcmeta`：
-- 输出到资源包的 `pack.mcmeta` 合并 `description` 与 `resourcepack`；
-- 输出到数据包的 `pack.mcmeta` 合并 `description` 与 `datapack`。
+此外支持 Minecraft `pack.mcmeta` 规范中除 `pack` 外的全部顶层可选对象字段（`features`、`filter`、`overlays`、`language`）。构建时，`stc build` 会自动将 `pack.json` 拆分成两份标准的 Minecraft `pack.mcmeta`：
+- 输出到资源包的 `pack.mcmeta`：合并 `description` 与 `resourcepack` 写入 `pack`，并选择性复制 `language`、`filter`、`overlays`；
+- 输出到数据包的 `pack.mcmeta`：合并 `description` 与 `datapack` 写入 `pack`，并选择性复制 `features`、`filter`、`overlays`。
 
-缺少任意字段或 `resourcepack`/`datapack` 为空对象时，`stc lint`、`stc build` 以及按工作区执行的 `stc fmt` 均会报错。
+缺少 `pack` 必填字段、`resourcepack`/`datapack` 为空对象，或可选顶层字段非 JSON 对象时，`stc lint`、`stc build` 以及按工作区执行的 `stc fmt` 均会报错。
 
 ## 源文件与构建产物映射
 

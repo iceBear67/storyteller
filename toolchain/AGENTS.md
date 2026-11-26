@@ -57,11 +57,11 @@ toolchain/stc/stc build --watch testpack
 命令：
 
 - `stc lsp`：通过标准输入输出运行语言服务器。
-- `stc lint [--data <目录>] [workspace]`：工作区目录必须包含 `pack.mcmeta`，其中 `pack.description`、`pack.resourcepack` 与 `pack.datapack` 必须存在，后两者是非空对象；随后检查数据包目录下全部 `<命名空间>/dialog/` 中的 `.txt` 脚本，并解析 `goto`、`expect` 的跨文件引用。同一脚本 ID 出现在多个命名空间时，报告重复脚本 ID 错误。
-- `stc build [--assets <目录>] [--data <目录>] [workspace]`：读取工作区 `pack.mcmeta`，生成 `build/assets.zip` 与 `build/data.zip`。写出数据包之前执行数据包处理管道。`pack.description` 由两个包共用，`pack.resourcepack` 与 `pack.datapack` 分别写入资源包与数据包的元数据；三者都是必需字段，`pack.resourcepack` 与 `pack.datapack` 必须是非空对象。`--assets` 与 `--data` 覆盖源目录，相对当前目录解析，分别优先于 `pack.assetsDirectory` 与 `pack.dataDirectory`；`--watch` 监视覆盖后的目录。资源包源目录与数据包源目录都必须存在且是目录，否则构建失败。
+- `stc lint [--data <目录>] [workspace]`：工作区目录必须包含 `pack.json`，其中 `pack.description`、`pack.resourcepack` 与 `pack.datapack` 必须存在，后两者是非空对象；随后检查数据包目录下全部 `<命名空间>/dialog/` 中的 `.txt` 脚本，并解析 `goto`、`expect` 的跨文件引用。同一脚本 ID 出现在多个命名空间时，报告重复脚本 ID 错误。
+- `stc build [--assets <目录>] [--data <目录>] [workspace]`：读取工作区 `pack.json`，生成 `build/assets.zip` 与 `build/data.zip`。写出数据包之前执行数据包处理管道。`pack.description` 由两个包共用，`pack.resourcepack` 与 `pack.datapack` 分别写入资源包与数据包的 `pack.mcmeta`；三者都是必需字段，`pack.resourcepack` 与 `pack.datapack` 必须是非空对象。可选顶层对象字段按目标类型选择性复制到生成的 `pack.mcmeta`：`language` 仅写入资源包，`features` 仅写入数据包，`filter` 与 `overlays` 同时写入两个包。`--assets` 与 `--data` 覆盖源目录，相对当前目录解析，分别优先于 `pack.assetsDirectory` 与 `pack.dataDirectory`；`--watch` 监视覆盖后的目录。资源包源目录与数据包源目录都必须存在且是目录，否则构建失败。
 - `stc build --world <存档目录> [workspace]`：把两个包以目录形式部署到存档的 `datapacks/<工作区目录名>/` 与 `<Minecraft 根目录>/resourcepacks/<工作区目录名>/`。存档目录是 `<Minecraft 根目录>/saves/<世界名称>`，Minecraft 根目录由它的位置反推；存档目录必须存在，父目录名称必须是 `saves`，相对路径按当前工作目录解析。部署会先删除目标目录中的 `pack.mcmeta` 与对应的 `assets/` 或 `data/` 子目录，目录里的其他文件保留。
-- `stc build --watch`：在首次构建后继续运行，文件变化后重新构建。未传 `--world` 时读取 `build.watch.outputWorldDir`，没有这个键时继续生成压缩包。它监视工作区的 `pack.mcmeta`、`stc.json`、`.stc/overrides.json` 以及解析后的资源包与数据包目录，文件变化后等待 200 毫秒再重建；每次重建重新读取配置，重建失败只写日志，监听继续运行。
-- `stc fmt [path]`：格式化文件或目录下的 `.txt` 脚本。目标目录包含 `pack.mcmeta` 时按工作区读取，使用 `pack.dataDirectory` 作为格式化目录；`pack.mcmeta` 无法解析、缺少 `pack.description`、`pack.resourcepack`、`pack.datapack`，或后两者为空对象时，格式化直接失败。目录没有 `pack.mcmeta` 时直接格式化该目录。
+- `stc build --watch`：在首次构建后继续运行，文件变化后重新构建。未传 `--world` 时读取 `build.watch.outputWorldDir`，没有这个键时继续生成压缩包。它监视工作区的 `pack.json`、`stc.json`、`.stc/overrides.json` 以及解析后的资源包与数据包目录，文件变化后等待 200 毫秒再重建；每次重建重新读取配置，重建失败只写日志，监听继续运行。
+- `stc fmt [path]`：格式化文件或目录下的 `.txt` 脚本。目标目录包含 `pack.json` 时按工作区读取，使用 `pack.dataDirectory` 作为格式化目录；`pack.json` 无法解析、缺少 `pack.description`、`pack.resourcepack`、`pack.datapack`，或后两者为空对象时，格式化直接失败。目录没有 `pack.json` 时直接格式化该目录。
 - `stc fmt -`：从标准输入读取并输出格式化结果，VS Code 扩展通过它注册文档格式化。
 
 `stc` 的运行日志经 `internal/logging` 写到标准错误，每行包含时间、级别与消息，构建与监听的日志在级别后还带名称；全局选项 `--log-theme`、`--color` 与 `--verbose` 分别控制配色、着色与调试消息，`lint` 诊断与 `fmt` 结果保持写标准输出。

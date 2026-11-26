@@ -38,7 +38,7 @@
 
 | 文档 | 章节 | 关联代码 |
 | --- | --- | --- |
-| `docs/toolchain/workspace.md` | 目录布局、`pack.mcmeta`、产物映射、部署规则 | `T/stc/internal/workspace/workspace.go`, `T/stc/internal/datapack/pack.go`, `T/stc/internal/datapack/animations.go`, `T/stc/internal/command/build.go` |
+| `docs/toolchain/workspace.md` | 目录布局、`pack.json`、产物映射、部署规则 | `T/stc/internal/workspace/workspace.go`, `T/stc/internal/datapack/pack.go`, `T/stc/internal/datapack/animations.go`, `T/stc/internal/command/build.go` |
 | `docs/toolchain/stc.md` | `stc.json`/`.stc/overrides.json`、`lint`/`build`/`fmt`/`lsp`、管线 | `T/stc/main.go`, `T/stc/internal/workspace/config.go`, `T/stc/internal/command/*`, `T/stc/internal/datapack/pipeline.go`, `T/stc/internal/dialog/*`, `T/stc/internal/server/*`, `T/stc/internal/logging/logging.go` |
 | `docs/toolchain/vscode.md` | 扩展配置、自动下载管理、`storyteller.watch`、世界发现、条件类型推断 | `T/vscode-ext/package.json`, `T/vscode-ext/extension.js`, `T/vscode-ext/stcPath.js`, `T/vscode-ext/toolchain.js`, `T/vscode-ext/config.js`, `T/vscode-ext/watch.js`, `T/vscode-ext/broadcast.js`, `T/vscode-ext/conditions.js`, `T/vscode-ext/syntaxes/storyteller-dialog.tmLanguage.json`, `.github/workflows/publish-toolchain.yml` |
 | `docs/toolchain/best-practices.md` | Git、目录拆分、单源维护、CI | `T/stc/internal/workspace/*`, `T/stc/internal/command/*`, `T/vscode-ext/conditions.js` |
@@ -58,7 +58,7 @@
 
 | 文档 | 覆盖主题 | 关联代码 |
 | --- | --- | --- |
-| `docs/tutorial/setup.md` | 依赖版本、`pack.mcmeta`、VS Code 自动管理与世界发现 | `gradle.properties`, `src/main/resources/fabric.mod.json`, `K/settings/StorytellerGlobalConfig.kt`, `K/WorldAnnouncementBroadcaster.kt`, `T/vscode-ext/broadcast.js`, `T/vscode-ext/watch.js`, `T/stc/internal/workspace/*` |
+| `docs/tutorial/setup.md` | 依赖版本、`pack.json`、VS Code 自动管理与世界发现 | `gradle.properties`, `src/main/resources/fabric.mod.json`, `K/settings/StorytellerGlobalConfig.kt`, `K/WorldAnnouncementBroadcaster.kt`, `T/vscode-ext/broadcast.js`, `T/vscode-ext/watch.js`, `T/stc/internal/workspace/*` |
 | `docs/tutorial/dialogue-basics.md` | 对白/旁白/颜色、观众与 `settings.json`、命令、`---`/`goto`/`expect`/`wait`/`return all`/`repeatable`、状态与 `$...$`、节奏 | `K/dialog/DialogParser.kt`, `K/dialog/pass/*`, `K/dialog/session/*`, `K/commands/ScriptCommands.kt`, `K/settings/StorytellerSettings.kt` |
 | `docs/tutorial/state-and-quests.md` | 玩家/全局状态、`set`/`add`/`sub`/`del`/`get`/`size`、条件与 `??`、`check`、保留键 | `K/commands/ScriptCommands.kt`, `K/state/StateManager.kt`, `K/state/StateView.kt`, `K/dialog/runner/ScriptConditionEvaluator.kt`, `K/KnownKeys.kt` |
 | `docs/tutorial/world-integration.md` | 三种触发实体、`st_key`/`st_value`/`st_predicate`、`.mjs` 脚本函数 | `K/entity/*Trigger.kt`, `K/commands/StateSelectorOptions.kt`, `K/script/*`, `K/commands/ScriptRunCommand.kt` |

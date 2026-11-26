@@ -32,7 +32,7 @@ Storyteller 工程把资源包（`assets/`）和数据包（`data/`）统一放�
 
 ```text
 my-rpg/
-├── pack.mcmeta
+├── pack.json
 └── data/
     └── myrpg/                        # 你的地图命名空间
         └── dialog/
@@ -42,7 +42,7 @@ my-rpg/
 ::: details 完整工程目录预览（后续章节会陆续用到）
 ```text
 my-rpg/
-├── pack.mcmeta
+├── pack.json
 ├── assets/myrpg/
 │   ├── items/                        # 自定义物品模型
 │   ├── textures/                     # 贴图
@@ -60,9 +60,9 @@ my-rpg/
 ```
 :::
 
-### 1. 编写 `pack.mcmeta`
+### 1. 编写 `pack.json`
 
-与原版单包不同，Storyteller 工作区的 `pack.mcmeta` 同时声明了 `resourcepack` 与 `datapack` 的版本范围：
+Storyteller 工作区的 `pack.json` 同时声明了 `resourcepack` 与 `datapack` 的版本范围，打包时会自动拆分为资源包与数据包各自的 `pack.mcmeta`：
 
 ```json
 {

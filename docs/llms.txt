@@ -367,11 +367,12 @@
 ## 12. 工具链（`stc` CLI 与 VS Code 扩展）
 
 ### 12.1 工作区与配置
-- 目录结构：`<工作区>/pack.mcmeta` + `assets/<ns>/` + `data/<ns>/`。
-- **`stc` 专用 `pack.mcmeta`**（三字段均必填且 `resourcepack`/`datapack` 不可为空对象）：
+- 目录结构：`<工作区>/pack.json` + `assets/<ns>/` + `data/<ns>/`。
+- **`stc` 专用 `pack.json`**（`pack.description`、`pack.resourcepack`、`pack.datapack` 均必填且后两者不可为空对象；可选顶层对象 `features`、`filter`、`overlays`、`language`，非对象或类型错误均报错）：
   ```json
   {"pack": {"description": "...", "resourcepack": {"min_format": [97,1], "max_format": [97,1]}, "datapack": {"min_format": [121,0], "max_format": [121,0]}}}
   ```
+  - 打包时按目标类型选择性复制到生成的 `pack.mcmeta`：资源包保留 `language`/`filter`/`overlays`（跳过 `features`），数据包保留 `features`/`filter`/`overlays`（跳过 `language`）。
 - **工作区配置**：`stc.json`（可入库）与 `.stc/overrides.json`（本机覆盖，勿入库），扁平点号键（`null`/空串/类型错/坏 JSON 报错，未知键忽略）：
   - `pack.assetsDirectory`（默认 `assets`）、`pack.dataDirectory`（默认 `data`）：不能等于工作区根目录或位于 `build/` 下；改非 `data` 名时需在编辑器手动关联 `storyteller-dialog` 语言。
   - `build.watch.outputWorldDir`（默认空）：`stc build --watch` 未传 `--world` 时的部署目标。
@@ -383,7 +384,7 @@
 - `stc build [--assets <dir>] [--data <dir>] [--world <存档目录>] [--watch] [工作区]`：
   - 默认生成 `build/assets.zip` 与 `build/data.zip`。
   - `--world <存档目录>`（父目录名必须为 `saves`）：以目录部署至 `<存档>/datapacks/<工作区名>/` 与 `<MC根目录>/resourcepacks/<工作区名>/`（替换 `pack.mcmeta` 与 `assets/`/`data/`，保留其他文件）。
-  - `--watch`：监听 `pack.mcmeta`、`stc.json`、`.stc/overrides.json` 及源目录，停止变化 200ms 后重建；未传 `--world` 时使用 `build.watch.outputWorldDir`。
+  - `--watch`：监听 `pack.json`、`stc.json`、`.stc/overrides.json` 及源目录，停止变化 200ms 后重建；未传 `--world` 时使用 `build.watch.outputWorldDir`。
   - 构建管线：拷贝 `data/<ns>/animation/**/*.json` 到资源包 `assets/<ns>/geckolib/animations/`（`timeline` 字符串数组用换行拼接，冲突/缺 `animations` 失败）+ 执行 `itemrewrite` 改写配方与战利品表。
 - `stc fmt [路径|-]`：仅调整空白（冒号前无空格后 1 空格、条件 `)` 后 1 空格、分界线前空行、对白与命令动作间空行、`# ` 空格、去行首尾空白、统一 LF、末尾换行）；容忍语法错误；`-` 走 stdin/stdout。
 - `stc lsp`：stdio 语言服务器（向上找 `stc.json`，找不到则按 `data/<ns>/dialog/` 推断）。提供语义高亮、全量诊断（含状态键字符集 `[A-Za-z0-9_.-+]` 检查；选择器仅查类型与括号配对，不查参数）、跳转定义、子对话重命名（默认对话需重命名文件；跨文件重命名目标多命名空间冲突时拒绝）、`storyteller.stateSymbols` 查询命令。

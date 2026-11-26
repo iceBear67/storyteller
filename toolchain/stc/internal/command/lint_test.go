@@ -7,7 +7,7 @@ import (
 
 func TestLintReportsSyntaxProblem(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                 validPackMetadata,
+		"pack.json":                 validPackMetadata,
 		"data/demo/dialog/broken.txt": "[goto]\n",
 	})
 	output, err := runCommand(t, "lint", dir)
@@ -21,7 +21,7 @@ func TestLintReportsSyntaxProblem(t *testing.T) {
 
 func TestLintResolvesWorkspaceReferences(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                validPackMetadata,
+		"pack.json":                validPackMetadata,
 		"data/demo/dialog/start.txt": "[goto other:branch]\n",
 		"data/demo/dialog/other.txt": "--- branch\nHello\n",
 	})
@@ -36,7 +36,7 @@ func TestLintResolvesWorkspaceReferences(t *testing.T) {
 
 func TestLintReportsUnknownDialog(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                validPackMetadata,
+		"pack.json":                validPackMetadata,
 		"data/demo/dialog/start.txt": "[goto other:missing]\n",
 		"data/demo/dialog/other.txt": "--- branch\nHello\n",
 	})
@@ -51,7 +51,7 @@ func TestLintReportsUnknownDialog(t *testing.T) {
 
 func TestLintWarnsAboutExternalScript(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                validPackMetadata,
+		"pack.json":                validPackMetadata,
 		"data/demo/dialog/start.txt": "[goto elsewhere:branch]\n",
 	})
 	output, err := runCommand(t, "lint", dir)
@@ -65,7 +65,7 @@ func TestLintWarnsAboutExternalScript(t *testing.T) {
 
 func TestLintReportsDuplicateScriptIDs(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":              validPackMetadata,
+		"pack.json":              validPackMetadata,
 		"data/one/dialog/same.txt": "Hello\n",
 		"data/two/dialog/same.txt": "Hello\n",
 	})
@@ -79,14 +79,14 @@ func TestLintReportsDuplicateScriptIDs(t *testing.T) {
 }
 
 func TestLintRequiresDataDirectory(t *testing.T) {
-	dir := createWorkspace(t, map[string]string{"pack.mcmeta": validPackMetadata})
+	dir := createWorkspace(t, map[string]string{"pack.json": validPackMetadata})
 	if _, err := runCommand(t, "lint", dir); err == nil {
 		t.Fatal("expected lint to fail without data directory")
 	}
 }
 
 func TestLintUsesDataFlag(t *testing.T) {
-	dir := createWorkspace(t, map[string]string{"pack.mcmeta": validPackMetadata})
+	dir := createWorkspace(t, map[string]string{"pack.json": validPackMetadata})
 	dataDir := createWorkspace(t, map[string]string{"demo/dialog/start.txt": "[goto]\n"})
 	output, err := runCommand(t, "lint", "--data", dataDir, dir)
 	if err == nil {
@@ -99,7 +99,7 @@ func TestLintUsesDataFlag(t *testing.T) {
 
 func TestLintUsesConfiguredDataDirectory(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                   validPackMetadata,
+		"pack.json":                   validPackMetadata,
 		"scripts/demo/dialog/start.txt": "[goto]\n",
 		"stc.json":                      `{"pack.dataDirectory":"scripts"}`,
 	})

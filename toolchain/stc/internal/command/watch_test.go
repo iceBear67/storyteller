@@ -13,7 +13,7 @@ func TestWatchRelevant(t *testing.T) {
 		name  string
 		match bool
 	}{
-		{filepath.Join(root, "pack.mcmeta"), true},
+		{filepath.Join(root, "pack.json"), true},
 		{filepath.Join(root, "stc.json"), true},
 		{filepath.Join(root, ".stc", "overrides.json"), true},
 		{filepath.Join(root, "assets"), true},

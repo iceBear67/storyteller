@@ -199,7 +199,7 @@ export function settleLighthouse({ player, global, param }) {
 
 ## 完整工程目录与其余配套文件
 
-如果你想在本地完整复现这个案例，下面折叠了工程目录结构以及正文中未全文贴出的其余配套文件（`pack.mcmeta`、`settings.json`、`courtyard.txt`、动画、技能、NPC 与配方 JSON）：
+如果你想在本地完整复现这个案例，下面折叠了工程目录结构以及正文中未全文贴出的其余配套文件（`pack.json`、`settings.json`、`courtyard.txt`、动画、技能、NPC 与配方 JSON）：
 
 ::: details 展开查看完整目录与全部配套文件
 
@@ -207,7 +207,7 @@ export function settleLighthouse({ player, global, param }) {
 
 ```text
 lighthouse-demo/
-├── pack.mcmeta
+├── pack.json
 ├── assets/lighthouse/
 │   ├── items/ember_lantern.json
 │   ├── textures/entity/keeper.png
@@ -228,7 +228,7 @@ lighthouse-demo/
             └── keeper.txt
 ```
 
-### `pack.mcmeta`
+### `pack.json`
 
 ```json
 {

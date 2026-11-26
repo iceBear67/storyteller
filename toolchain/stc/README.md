@@ -13,11 +13,11 @@ go build -o stc .
 
 ## 工作区结构
 
-`stc` 以目录作为工作区，根目录下放置 `pack.mcmeta`；`stc.json` 与 `.stc/overrides.json` 可选；与它们平行的是资源包目录 `assets/` 和数据包目录 `data/`。两个源目录都可以用配置改到其他位置。
+`stc` 以目录作为工作区，根目录下放置 `pack.json`；`stc.json` 与 `.stc/overrides.json` 可选；与它们平行的是资源包目录 `assets/` 和数据包目录 `data/`。两个源目录都可以用配置改到其他位置。
 
 ```
 <工作区>/
-├── pack.mcmeta
+├── pack.json
 ├── stc.json
 ├── .stc/
 │   └── overrides.json
@@ -27,7 +27,7 @@ go build -o stc .
     └── <命名空间>/
 ```
 
-工作区的 `pack.mcmeta` 使用 `stc` 自己的结构。`pack.description` 由两个包共用，`pack.resourcepack` 与 `pack.datapack` 分别保存资源包与数据包的元数据：
+工作区的 `pack.json` 使用 `stc` 自己的结构。`pack.description` 由两个包共用，`pack.resourcepack` 与 `pack.datapack` 分别保存资源包与数据包的 `pack` 元数据；此外支持可选的 `features`、`filter`、`overlays`、`language` 顶层对象字段：
 
 ```json
 {
@@ -45,7 +45,7 @@ go build -o stc .
 }
 ```
 
-构建时，`pack.resourcepack` 与 `pack.datapack` 会各自与 `pack.description` 合并，写入生成的 `pack.mcmeta`。元数据的具体字段由 Minecraft 版本决定，`stc` 不解释这些字段。
+构建时，`pack.resourcepack` 与 `pack.datapack` 会各自与 `pack.description` 合并，写入生成的 `pack.mcmeta`；附加的顶层字段按目标类型选择性复制到对应的 `pack.mcmeta` 中（`language` 仅写入资源包，`features` 仅写入数据包，`filter` 与 `overlays` 同时写入两个包）。元数据的具体字段由 Minecraft 版本决定，`stc` 不解释这些字段。
 
 `assets/` 按标准资源包结构组织，数据包目录按标准数据包结构组织。命令接受一个可选的工作区路径，省略时使用当前目录。
 
@@ -88,7 +88,7 @@ VS Code 设置 `storyteller.editor.lintCondition` 可以覆盖 `editor.lintCondi
 
 `--world` 的相对路径按运行命令时的工作目录解析。部署会替换目标目录中的 `pack.mcmeta` 与对应的 `assets/` 或 `data/` 目录，保留目录里的其他文件。
 
-`stc build --watch` 在首次构建后继续运行，监视工作区的 `pack.mcmeta`、`stc.json`、`.stc/overrides.json` 与资源包、数据包源目录（`--assets` 与 `--data` 覆盖后的位置），文件变化停止 200 毫秒后重新构建。未传 `--world` 且配置了 `build.watch.outputWorldDir` 时，首次构建与后续重建都会部署到该存档目录；没有这个键时生成压缩包。命令行显式传入的 `--world` 始终优先。
+`stc build --watch` 在首次构建后继续运行，监视工作区的 `pack.json`、`stc.json`、`.stc/overrides.json` 与资源包、数据包源目录（`--assets` 与 `--data` 覆盖后的位置），文件变化停止 200 毫秒后重新构建。未传 `--world` 且配置了 `build.watch.outputWorldDir` 时，首次构建与后续重建都会部署到该存档目录；没有这个键时生成压缩包。命令行显式传入的 `--world` 始终优先。
 
 ## 数据包处理管道
 
@@ -135,7 +135,7 @@ unzip -p build/data.zip data/mypack/recipe/quest_note.json
 
 ## 格式化
 
-`stc fmt [path]` 格式化一个文件，或者递归格式化目录下的全部 `.txt` 脚本。路径指向包含 `pack.mcmeta` 的工作区时，使用 `pack.dataDirectory` 指定的数据包目录；其他目录直接遍历。省略路径时使用当前目录。被修改的文件输出 `formatted <路径>`，没有修改的文件不输出。
+`stc fmt [path]` 格式化一个文件，或者递归格式化目录下的全部 `.txt` 脚本。路径指向包含 `pack.json` 的工作区时，使用 `pack.dataDirectory` 指定的数据包目录；其他目录直接遍历。省略路径时使用当前目录。被修改的文件输出 `formatted <路径>`，没有修改的文件不输出。
 
 `stc fmt -` 从标准输入读取脚本文本，把格式化结果写到标准输出，不读写文件。VS Code 扩展使用这种方式格式化当前文档，未保存的修改同样会被格式化。
 

@@ -83,7 +83,7 @@ func TestFormatDirectory(t *testing.T) {
 
 func TestFormatWorkspaceUsesDataDirectory(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                   validPackMetadata,
+		"pack.json":                   validPackMetadata,
 		"stc.json":                      `{"pack.dataDirectory":"scripts"}`,
 		"scripts/demo/dialog/start.txt": "Alice:hi",
 		"other/note.txt":                "Alice:hi",

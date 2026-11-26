@@ -25,7 +25,7 @@ func decodeObject(t *testing.T, content string) map[string]any {
 
 func TestBuildRewritesItemReferences(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                     validPackMetadata,
+		"pack.json":                     validPackMetadata,
 		"assets/demo/lang/en_us.json":     "{}\n",
 		"data/demo/item/note.json":        itemRewriteItem,
 		"data/demo/recipe/note.json":      `{"type":"minecraft:crafting_shapeless","ingredients":["#demo:note","minecraft:ink_sac"],"result":"#demo:note"}`,
@@ -76,7 +76,7 @@ func TestBuildRewritesItemReferences(t *testing.T) {
 
 func TestBuildRewritesDeployedData(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                 validPackMetadata,
+		"pack.json":                 validPackMetadata,
 		"assets/demo/lang/en_us.json": "{}\n",
 		"data/demo/item/note.json":    itemRewriteItem,
 		"data/demo/recipe/note.json":  `{"type":"minecraft:crafting_shapeless","ingredients":["#demo:note"],"result":"minecraft:book"}`,
@@ -104,7 +104,7 @@ func TestBuildRewritesDeployedData(t *testing.T) {
 
 func TestBuildRejectsUnknownResultReference(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                 validPackMetadata,
+		"pack.json":                 validPackMetadata,
 		"assets/demo/lang/en_us.json": "{}\n",
 		"data/demo/item/note.json":    itemRewriteItem,
 		"data/demo/recipe/note.json":  `{"type":"minecraft:crafting_shapeless","ingredients":["minecraft:paper"],"result":"#demo:missing"}`,
@@ -123,7 +123,7 @@ func TestBuildRejectsUnknownResultReference(t *testing.T) {
 
 func TestBuildRejectsMalformedRecipeJSON(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                  validPackMetadata,
+		"pack.json":                  validPackMetadata,
 		"assets/demo/lang/en_us.json":  "{}\n",
 		"data/demo/recipe/broken.json": "{",
 	})
@@ -138,7 +138,7 @@ func TestBuildRejectsMalformedRecipeJSON(t *testing.T) {
 
 func TestBuildRejectsInvalidItemDefinition(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                 validPackMetadata,
+		"pack.json":                 validPackMetadata,
 		"assets/demo/lang/en_us.json": "{}\n",
 		"data/demo/item/note.json":    `{"base":"minecraft:paper"}`,
 	})

@@ -144,14 +144,32 @@ func buildWorkspace(options buildOptions) ([]string, error) {
 	if err := datapack.ExportAnimations(data, assets); err != nil {
 		return nil, err
 	}
+	resourceMetadata := packTargetMetadata{
+		description: current.Pack.Description,
+		pack:        current.Pack.Resourcepack,
+		extras: map[string]map[string]json.RawMessage{
+			"filter":   current.Filter,
+			"overlays": current.Overlays,
+			"language": current.Language,
+		},
+	}
+	dataMetadata := packTargetMetadata{
+		description: current.Pack.Description,
+		pack:        current.Pack.Datapack,
+		extras: map[string]map[string]json.RawMessage{
+			"features": current.Features,
+			"filter":   current.Filter,
+			"overlays": current.Overlays,
+		},
+	}
 	packs := []struct {
 		name     string
 		prefix   string
 		files    *datapack.Pack
-		metadata map[string]json.RawMessage
+		metadata packTargetMetadata
 	}{
-		{"assets.zip", "assets", assets, current.Pack.Resourcepack},
-		{"data.zip", "data", data, current.Pack.Datapack},
+		{"assets.zip", "assets", assets, resourceMetadata},
+		{"data.zip", "data", data, dataMetadata},
 	}
 	if worldDir == "" {
 		buildDir := filepath.Join(current.Root, "build")
@@ -161,7 +179,7 @@ func buildWorkspace(options buildOptions) ([]string, error) {
 		outputs := make([]string, 0, len(packs))
 		for _, item := range packs {
 			destination := filepath.Join(buildDir, item.name)
-			if err := writeArchive(destination, item.prefix, current.Pack.Description, item.metadata, item.files); err != nil {
+			if err := writeArchive(destination, item.prefix, item.metadata, item.files); err != nil {
 				return nil, err
 			}
 			outputs = append(outputs, destination)
@@ -173,29 +191,35 @@ func buildWorkspace(options buildOptions) ([]string, error) {
 		destination string
 		prefix      string
 		files       *datapack.Pack
-		metadata    map[string]json.RawMessage
+		metadata    packTargetMetadata
 	}{
 		{
 			filepath.Join(minecraftRoot, "resourcepacks", options.packName),
 			"assets",
 			assets,
-			current.Pack.Resourcepack,
+			resourceMetadata,
 		},
 		{
 			filepath.Join(worldDir, "datapacks", options.packName),
 			"data",
 			data,
-			current.Pack.Datapack,
+			dataMetadata,
 		},
 	}
 	outputs := make([]string, 0, len(targets))
 	for _, target := range targets {
-		if err := writePackDirectory(target.destination, target.prefix, current.Pack.Description, target.metadata, target.files); err != nil {
+		if err := writePackDirectory(target.destination, target.prefix, target.metadata, target.files); err != nil {
 			return nil, err
 		}
 		outputs = append(outputs, target.destination)
 	}
 	return outputs, nil
+}
+
+type packTargetMetadata struct {
+	description json.RawMessage
+	pack        map[string]json.RawMessage
+	extras      map[string]map[string]json.RawMessage
 }
 
 func resolveSourceDirectory(defaultDir, override string) (string, error) {
@@ -205,7 +229,7 @@ func resolveSourceDirectory(defaultDir, override string) (string, error) {
 	return filepath.Abs(override)
 }
 
-func writeArchive(destination, prefix string, description json.RawMessage, metadata map[string]json.RawMessage, files *datapack.Pack) (err error) {
+func writeArchive(destination, prefix string, metadata packTargetMetadata, files *datapack.Pack) (err error) {
 	file, err := os.Create(destination)
 	if err != nil {
 		return err
@@ -216,7 +240,7 @@ func writeArchive(destination, prefix string, description json.RawMessage, metad
 			os.Remove(destination)
 		}
 	}()
-	encoded, err := encodePackMetadata(description, metadata)
+	encoded, err := encodePackMetadata(metadata)
 	if err != nil {
 		return err
 	}
@@ -260,7 +284,7 @@ func writeArchiveFiles(writer *zip.Writer, prefix string, files *datapack.Pack) 
 	return nil
 }
 
-func writePackDirectory(destination, prefix string, description json.RawMessage, metadata map[string]json.RawMessage, files *datapack.Pack) error {
+func writePackDirectory(destination, prefix string, metadata packTargetMetadata, files *datapack.Pack) error {
 	if err := os.MkdirAll(destination, 0o755); err != nil {
 		return err
 	}
@@ -270,7 +294,7 @@ func writePackDirectory(destination, prefix string, description json.RawMessage,
 	if err := os.RemoveAll(filepath.Join(destination, prefix)); err != nil {
 		return err
 	}
-	encoded, err := encodePackMetadata(description, metadata)
+	encoded, err := encodePackMetadata(metadata)
 	if err != nil {
 		return err
 	}
@@ -293,13 +317,28 @@ func writePackDirectory(destination, prefix string, description json.RawMessage,
 	return nil
 }
 
-func encodePackMetadata(description json.RawMessage, metadata map[string]json.RawMessage) ([]byte, error) {
-	pack := make(map[string]json.RawMessage, len(metadata)+1)
-	for key, value := range metadata {
+func encodePackMetadata(meta packTargetMetadata) ([]byte, error) {
+	pack := make(map[string]json.RawMessage, len(meta.pack)+1)
+	for key, value := range meta.pack {
 		pack[key] = value
 	}
-	pack["description"] = description
-	return json.Marshal(struct {
-		Pack map[string]json.RawMessage `json:"pack"`
-	}{Pack: pack})
+	pack["description"] = meta.description
+	encodedPack, err := json.Marshal(pack)
+	if err != nil {
+		return nil, err
+	}
+	root := map[string]json.RawMessage{
+		"pack": encodedPack,
+	}
+	for key, value := range meta.extras {
+		if value == nil {
+			continue
+		}
+		encodedExtra, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		root[key] = encodedExtra
+	}
+	return json.Marshal(root)
 }

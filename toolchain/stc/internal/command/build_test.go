@@ -17,7 +17,7 @@ type generatedMetadata struct {
 func TestBuildExportsSkillAnimationAndPreservesServerEvents(t *testing.T) {
 	const animation = `{"animations":{"wave":{"bones":{},"timeline":{"0.425":["storyteller:emit raise","storyteller:emit wave"]}}}}`
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                         validPackMetadata,
+		"pack.json":                         validPackMetadata,
 		"assets/demo/lang/en_us.json":         "{}",
 		"data/demo/animation/guard/wave.json": animation,
 	})
@@ -47,7 +47,7 @@ func TestBuildExportsSkillAnimationAndPreservesServerEvents(t *testing.T) {
 
 func TestBuildCreatesArchives(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                 validPackMetadata,
+		"pack.json":                 validPackMetadata,
 		"assets/demo/lang/en_us.json": "{}\n",
 		"data/demo/dialog/start.txt":  "Hello\n",
 	})
@@ -111,7 +111,7 @@ func TestBuildCreatesArchives(t *testing.T) {
 
 func TestBuildDeploysToMinecraftRoot(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                 validPackMetadata,
+		"pack.json":                 validPackMetadata,
 		"assets/demo/lang/en_us.json": "{}\n",
 		"data/demo/dialog/start.txt":  "Hello\n",
 	})
@@ -192,7 +192,7 @@ func TestBuildDeploysToMinecraftRoot(t *testing.T) {
 
 func TestBuildRejectsInvalidWorldDirectory(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                 validPackMetadata,
+		"pack.json":                 validPackMetadata,
 		"assets/demo/lang/en_us.json": "{}\n",
 		"data/demo/dialog/start.txt":  "Hello\n",
 	})
@@ -211,7 +211,7 @@ func TestBuildRejectsInvalidWorldDirectory(t *testing.T) {
 
 func TestBuildUsesConfiguredDataDirectory(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                   validPackMetadata,
+		"pack.json":                   validPackMetadata,
 		"assets/demo/lang/en_us.json":   "{}\n",
 		"scripts/demo/dialog/start.txt": "Hello\n",
 		"stc.json":                      `{"pack.dataDirectory":"scripts"}`,
@@ -230,7 +230,7 @@ func TestBuildUsesConfiguredDataDirectory(t *testing.T) {
 }
 
 func TestBuildUsesSourceDirectories(t *testing.T) {
-	dir := createWorkspace(t, map[string]string{"pack.mcmeta": validPackMetadata})
+	dir := createWorkspace(t, map[string]string{"pack.json": validPackMetadata})
 	assetsDir := createWorkspace(t, map[string]string{"demo/lang/en_us.json": "{}\n"})
 	dataDir := createWorkspace(t, map[string]string{"demo/dialog/start.txt": "Hello\n"})
 	output, err := runCommand(t, "build", "--assets", assetsDir, "--data", dataDir, dir)
@@ -249,7 +249,7 @@ func TestBuildUsesSourceDirectories(t *testing.T) {
 
 func TestBuildDataFlagOverridesConfiguredDirectory(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                 validPackMetadata,
+		"pack.json":                 validPackMetadata,
 		"assets/demo/lang/en_us.json": "{}\n",
 		"scripts/demo/dialog/old.txt": "Old\n",
 		"stc.json":                    `{"pack.dataDirectory":"scripts"}`,
@@ -270,7 +270,7 @@ func TestBuildDataFlagOverridesConfiguredDirectory(t *testing.T) {
 
 func TestBuildUsesConfiguredAssetsDirectory(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                    validPackMetadata,
+		"pack.json":                    validPackMetadata,
 		"resources/demo/lang/en_us.json": "{}\n",
 		"data/demo/dialog/start.txt":     "Hello\n",
 		"stc.json":                       `{"pack.assetsDirectory":"resources"}`,
@@ -290,7 +290,7 @@ func TestBuildUsesConfiguredAssetsDirectory(t *testing.T) {
 
 func TestBuildAssetsFlagOverridesConfiguredDirectory(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                  validPackMetadata,
+		"pack.json":                  validPackMetadata,
 		"resources/demo/lang/old.json": "{}\n",
 		"data/demo/dialog/start.txt":   "Hello\n",
 		"stc.json":                     `{"pack.assetsDirectory":"resources"}`,
@@ -310,7 +310,7 @@ func TestBuildAssetsFlagOverridesConfiguredDirectory(t *testing.T) {
 }
 
 func TestBuildDeployUsesSourceDirectories(t *testing.T) {
-	dir := createWorkspace(t, map[string]string{"pack.mcmeta": validPackMetadata})
+	dir := createWorkspace(t, map[string]string{"pack.json": validPackMetadata})
 	assetsDir := createWorkspace(t, map[string]string{"demo/lang/en_us.json": "{}\n"})
 	dataDir := createWorkspace(t, map[string]string{"demo/dialog/start.txt": "Hello\n"})
 	minecraft := t.TempDir()
@@ -341,7 +341,7 @@ func TestBuildDeployUsesSourceDirectories(t *testing.T) {
 
 func TestBuildDeployUsesConfiguredDataDirectory(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                   validPackMetadata,
+		"pack.json":                   validPackMetadata,
 		"assets/demo/lang/en_us.json":   "{}\n",
 		"scripts/demo/dialog/start.txt": "Hello\n",
 		"stc.json":                      `{"pack.dataDirectory":"scripts"}`,
@@ -366,7 +366,7 @@ func TestBuildDeployUsesConfiguredDataDirectory(t *testing.T) {
 
 func TestBuildWatchUsesConfiguredWorld(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                 validPackMetadata,
+		"pack.json":                 validPackMetadata,
 		"assets/demo/lang/en_us.json": "{}\n",
 		"data/demo/dialog/start.txt":  "Hello\n",
 		"stc.json":                    "{}",
@@ -395,7 +395,7 @@ func TestBuildWatchUsesConfiguredWorld(t *testing.T) {
 
 func TestBuildWithoutWatchIgnoresConfiguredWorld(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                 validPackMetadata,
+		"pack.json":                 validPackMetadata,
 		"assets/demo/lang/en_us.json": "{}\n",
 		"data/demo/dialog/start.txt":  "Hello\n",
 		"stc.json":                    "{}",
@@ -419,7 +419,7 @@ func TestBuildWithoutWatchIgnoresConfiguredWorld(t *testing.T) {
 
 func TestBuildWatchWithoutConfiguredWorldBuildsArchives(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                 validPackMetadata,
+		"pack.json":                 validPackMetadata,
 		"assets/demo/lang/en_us.json": "{}\n",
 		"data/demo/dialog/start.txt":  "Hello\n",
 		"stc.json":                    "{}",
@@ -435,7 +435,7 @@ func TestBuildWatchWithoutConfiguredWorldBuildsArchives(t *testing.T) {
 
 func TestBuildWatchReloadsWorldConfig(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                 validPackMetadata,
+		"pack.json":                 validPackMetadata,
 		"assets/demo/lang/en_us.json": "{}\n",
 		"data/demo/dialog/start.txt":  "Hello\n",
 		"stc.json":                    "{}",
@@ -471,7 +471,7 @@ func TestBuildWatchReloadsWorldConfig(t *testing.T) {
 
 func TestBuildRejectsMalformedConfig(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":                 validPackMetadata,
+		"pack.json":                 validPackMetadata,
 		"assets/demo/lang/en_us.json": "{}\n",
 		"data/demo/dialog/start.txt":  "Hello\n",
 		"stc.json":                    `{"pack.dataDirectory":5}`,
@@ -483,10 +483,123 @@ func TestBuildRejectsMalformedConfig(t *testing.T) {
 
 func TestBuildRequiresPackDirectories(t *testing.T) {
 	dir := createWorkspace(t, map[string]string{
-		"pack.mcmeta":          validPackMetadata,
+		"pack.json":            validPackMetadata,
 		"assets/demo/file.txt": "content\n",
 	})
 	if _, err := runCommand(t, "build", dir); err == nil {
 		t.Fatal("expected build to fail without data directory")
+	}
+}
+
+func TestBuildCopiesTargetSpecificMetadata(t *testing.T) {
+	const metadataWithExtras = `{
+		"pack": {
+			"description": "Example pack",
+			"resourcepack": {"min_format": [97, 1], "max_format": [97, 1]},
+			"datapack": {"min_format": [121, 0], "max_format": [121, 0]}
+		},
+		"features": {"enabled": ["minecraft:bundle"]},
+		"filter": {"block": [{"namespace": "minecraft", "path": "recipe/.*"}]},
+		"overlays": {"entries": [{"directory": "overlay_v2", "formats": 48}]},
+		"language": {"en_custom": {"name": "Custom English", "region": "World", "bidirectional": false}}
+	}`
+	dir := createWorkspace(t, map[string]string{
+		"pack.json":                   metadataWithExtras,
+		"assets/demo/lang/en_us.json": "{}\n",
+		"data/demo/dialog/start.txt":  "Hello\n",
+	})
+	if output, err := runCommand(t, "build", dir); err != nil {
+		t.Fatalf("build failed: %v (%s)", err, output)
+	}
+	assets := readArchive(t, filepath.Join(dir, "build", "assets.zip"))
+	var assetRoot map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(assets["pack.mcmeta"]), &assetRoot); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := assetRoot["features"]; exists {
+		t.Fatal("resource pack metadata should not contain features")
+	}
+	for _, key := range []string{"pack", "filter", "overlays", "language"} {
+		if _, exists := assetRoot[key]; !exists {
+			t.Fatalf("resource pack metadata missing %s", key)
+		}
+	}
+
+	data := readArchive(t, filepath.Join(dir, "build", "data.zip"))
+	var dataRoot map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(data["pack.mcmeta"]), &dataRoot); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := dataRoot["language"]; exists {
+		t.Fatal("data pack metadata should not contain language")
+	}
+	for _, key := range []string{"pack", "features", "filter", "overlays"} {
+		if _, exists := dataRoot[key]; !exists {
+			t.Fatalf("data pack metadata missing %s", key)
+		}
+	}
+
+	minecraft := t.TempDir()
+	worldDir := filepath.Join(minecraft, "saves", "Test World")
+	if err := os.MkdirAll(worldDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if output, err := runCommand(t, "build", "--world", worldDir, dir); err != nil {
+		t.Fatalf("world build failed: %v (%s)", err, output)
+	}
+	packName := filepath.Base(dir)
+	deployedAssetMeta, err := os.ReadFile(filepath.Join(minecraft, "resourcepacks", packName, "pack.mcmeta"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var deployedAssetRoot map[string]json.RawMessage
+	if err := json.Unmarshal(deployedAssetMeta, &deployedAssetRoot); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := deployedAssetRoot["features"]; exists {
+		t.Fatal("deployed resource pack metadata should not contain features")
+	}
+	if _, exists := deployedAssetRoot["language"]; !exists {
+		t.Fatal("deployed resource pack metadata missing language")
+	}
+	deployedDataMeta, err := os.ReadFile(filepath.Join(worldDir, "datapacks", packName, "pack.mcmeta"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var deployedDataRoot map[string]json.RawMessage
+	if err := json.Unmarshal(deployedDataMeta, &deployedDataRoot); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := deployedDataRoot["language"]; exists {
+		t.Fatal("deployed data pack metadata should not contain language")
+	}
+	if _, exists := deployedDataRoot["features"]; !exists {
+		t.Fatal("deployed data pack metadata missing features")
+	}
+}
+
+func TestBuildOmitsAbsentOptionalMetadata(t *testing.T) {
+	dir := createWorkspace(t, map[string]string{
+		"pack.json":                   validPackMetadata,
+		"assets/demo/lang/en_us.json": "{}\n",
+		"data/demo/dialog/start.txt":  "Hello\n",
+	})
+	if output, err := runCommand(t, "build", dir); err != nil {
+		t.Fatalf("build failed: %v (%s)", err, output)
+	}
+	for _, archivePath := range []string{
+		filepath.Join(dir, "build", "assets.zip"),
+		filepath.Join(dir, "build", "data.zip"),
+	} {
+		archive := readArchive(t, archivePath)
+		var root map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(archive["pack.mcmeta"]), &root); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"features", "filter", "overlays", "language"} {
+			if _, exists := root[key]; exists {
+				t.Fatalf("%s should not contain %s when omitted", archivePath, key)
+			}
+		}
 	}
 }

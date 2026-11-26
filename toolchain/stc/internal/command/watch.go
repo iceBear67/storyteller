@@ -112,7 +112,7 @@ func watchWorkspace(options buildOptions, rebuild func() error, logger *logging.
 func watchRelevant(name, root, assetsDir, dataDir string) bool {
 	cleaned := filepath.Clean(name)
 	for _, path := range []string{
-		filepath.Join(root, "pack.mcmeta"),
+		filepath.Join(root, "pack.json"),
 		filepath.Join(root, "stc.json"),
 		filepath.Join(root, ".stc", "overrides.json"),
 	} {
